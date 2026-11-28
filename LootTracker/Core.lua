@@ -187,6 +187,223 @@ function API.ProbeLines()
 	return out
 end
 
+-- The controller (Gamepad UI) -----------------------------------------------------------
+-- WoW Forever's Gamepad UI walks frames with the controller and hands menus
+-- and panels its focus. Addon code there taints it, and the game then blocks
+-- its actions ("tried to call the protected function") and offers to disable
+-- the addon. So, as FlareUI does: our frames are kept off the controller's
+-- navigation (through Blizzard's own call), our menus are plain lists of our
+-- own instead of Blizzard's, and Blizzard's panels are not opened from here.
+
+-- Switching the Gamepad UI reloads the interface, so the answer holds.
+function API.IsGamepadUI()
+	return C_InputInterfaceStyle ~= nil and C_InputInterfaceStyle.GetCurrentStyle ~= nil
+		and Enum and Enum.InputDeviceInterfaceType ~= nil
+		and C_InputInterfaceStyle.GetCurrentStyle() == Enum.InputDeviceInterfaceType.Gamepad
+		or false
+end
+
+-- Keeps the controller's navigation off a frame and its children, through
+-- Blizzard's call (it sets the frame's field securely; written from here it
+-- would taint every walk over the frame). Refused in a fight, and Blizzard's
+-- controller code can load after ours: frames not yet marked are tried again
+-- after a fight, as other addons load and on entering the world.
+do
+	local pending = {}
+	local retry
+
+	local function MarkAll()
+		local mark = _G.SmartNavigation_MarkFrameIgnored
+		if not mark or InCombatLockdown() then
+			return
+		end
+		for frame in pairs(pending) do
+			if pcall(mark, frame) then
+				pending[frame] = nil
+			end
+		end
+		if not next(pending) and retry then
+			retry:UnregisterAllEvents()
+		end
+	end
+
+	function API.IgnorePadNav(frame)
+		if not frame then
+			return
+		end
+		pending[frame] = true
+		MarkAll()
+		if next(pending) then
+			if not retry then
+				retry = CreateFrame("Frame")
+				retry:SetScript("OnEvent", MarkAll)
+			end
+			for _, event in ipairs({ "PLAYER_REGEN_ENABLED", "ADDON_LOADED", "PLAYER_ENTERING_WORLD" }) do
+				pcall(retry.RegisterEvent, retry, event)
+			end
+		end
+	end
+end
+
+-- A menu: build(owner, root) adds its entries as MenuUtil's do (root:CreateTitle,
+-- CreateButton (a submenu when entries are added to what it returns),
+-- CreateCheckbox and CreateRadio (label, isSelected, setSelected),
+-- CreateDivider). Blizzard's menu with a mouse and keyboard; in the Gamepad
+-- UI, or without MenuUtil, a plain list of our own, its submenus as sections.
+local plain
+
+local function Node(kind, label, a, b)
+	local node = { kind = kind, label = label, a = a, b = b, children = {} }
+	function node:Add(child)
+		self.children[#self.children + 1] = child
+		return child
+	end
+	function node:CreateTitle(text)
+		return self:Add(Node("title", text))
+	end
+	function node:CreateButton(text, onClick)
+		return self:Add(Node("button", text, onClick))
+	end
+	function node:CreateCheckbox(text, isSelected, setSelected)
+		return self:Add(Node("check", text, isSelected, setSelected))
+	end
+	function node:CreateRadio(text, isSelected, setSelected)
+		return self:Add(Node("radio", text, isSelected, setSelected))
+	end
+	function node:CreateDivider()
+		return self:Add(Node("divider"))
+	end
+	return node
+end
+
+local ROW = 20
+
+local function PlainMenu(owner, root)
+	if not plain then
+		plain = CreateFrame("Frame", "LootTrackerPlainMenu", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+		plain:SetFrameStrata("FULLSCREEN_DIALOG")
+		plain:SetClampedToScreen(true)
+		plain:EnableMouse(true)
+		if plain.SetBackdrop then
+			plain:SetBackdrop({
+				bgFile = "Interface\\Buttons\\WHITE8X8",
+				edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+				edgeSize = 12,
+				insets = { left = 3, right = 3, top = 3, bottom = 3 },
+			})
+			plain:SetBackdropColor(0.05, 0.05, 0.05, 0.96)
+			plain:SetBackdropBorderColor(0.6, 0.6, 0.6, 1)
+		end
+		plain.rows = {}
+		-- A click anywhere else closes it.
+		plain:SetScript("OnUpdate", function(self)
+			if self.opened and (IsMouseButtonDown("LeftButton") or IsMouseButtonDown("RightButton")) and not self:IsMouseOver() then
+				self:Hide()
+			end
+		end)
+		plain:SetScript("OnShow", function(self)
+			self.opened = false
+			C_Timer.After(0.2, function()
+				self.opened = true
+			end)
+		end)
+		API.IgnorePadNav(plain)
+	end
+	local lines = {}
+	local function Walk(node, depth)
+		for _, child in ipairs(node.children) do
+			if child.kind == "button" and #child.children > 0 then
+				-- A submenu: a heading, its entries under it.
+				lines[#lines + 1] = { kind = "heading", label = child.label, depth = depth }
+				Walk(child, depth + 1)
+			else
+				child.depth = depth
+				lines[#lines + 1] = child
+			end
+		end
+	end
+	Walk(root, 0)
+	lines[#lines + 1] = { kind = "divider", depth = 0 }
+	lines[#lines + 1] = { kind = "button", label = CLOSE or "Close", depth = 0, a = function() end }
+	local width, y = 180, 8
+	for i, line in ipairs(lines) do
+		local row = plain.rows[i]
+		if not row then
+			row = CreateFrame("Button", nil, plain)
+			row:SetHeight(ROW)
+			row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+			row.text:SetPoint("LEFT", 0, 0)
+			row.text:SetJustifyH("LEFT")
+			row.line = row:CreateTexture(nil, "ARTWORK")
+			row.line:SetHeight(1)
+			row.line:SetPoint("LEFT", 0, 0)
+			row.line:SetPoint("RIGHT", 0, 0)
+			row.line:SetColorTexture(0.5, 0.5, 0.5, 0.6)
+			row.hover = row:CreateTexture(nil, "HIGHLIGHT")
+			row.hover:SetAllPoints()
+			row.hover:SetColorTexture(1, 1, 1, 0.12)
+			plain.rows[i] = row
+		end
+		local height = line.kind == "divider" and 8 or ROW
+		row:SetHeight(height)
+		row:ClearAllPoints()
+		row:SetPoint("TOPLEFT", 10 + (line.depth or 0) * 10, -y)
+		row:SetPoint("RIGHT", plain, "RIGHT", -10, 0)
+		row.line:SetShown(line.kind == "divider")
+		row.text:SetShown(line.kind ~= "divider")
+		local clickable = line.kind == "button" or line.kind == "check" or line.kind == "radio"
+		row:EnableMouse(clickable)
+		row.hover:SetShown(clickable)
+		local text = line.label or ""
+		if line.kind == "check" or line.kind == "radio" then
+			local on = line.a and line.a() and true or false
+			text = (on and "|cffffd100[x]|r " or "|cff808080[ ]|r ") .. text
+		end
+		row.text:SetText(text)
+		if line.kind == "title" or line.kind == "heading" then
+			row.text:SetTextColor(1, 0.82, 0)
+		else
+			row.text:SetTextColor(1, 1, 1)
+		end
+		row:SetScript("OnClick", clickable and function()
+			plain:Hide()
+			if line.kind == "button" then
+				if line.a then
+					line.a()
+				end
+			elseif line.b then
+				line.b()
+			end
+		end or nil)
+		row:Show()
+		width = math.max(width, row.text:GetStringWidth() + 30 + (line.depth or 0) * 10)
+		y = y + height
+	end
+	for i = #lines + 1, #plain.rows do
+		plain.rows[i]:Hide()
+	end
+	plain:SetSize(width, y + 8)
+	plain:ClearAllPoints()
+	if owner and owner.GetCenter and owner:GetCenter() then
+		plain:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, -2)
+	else
+		plain:SetPoint("CENTER")
+	end
+	plain:Show()
+end
+
+function API.Menu(owner, build)
+	if MenuUtil and MenuUtil.CreateContextMenu and not API.IsGamepadUI() then
+		MenuUtil.CreateContextMenu(owner, function(menuOwner, root) -- RETEST
+			build(menuOwner, root)
+		end)
+		return
+	end
+	local root = Node("root")
+	build(owner, root)
+	PlainMenu(owner, root)
+end
+
 -- Colors -----------------------------------------------------------------------------
 -- Color settings are { preset = "<key>" } or { preset = "custom", r, g, b, a }.
 
@@ -592,7 +809,12 @@ function API.ShowCopyBox(title, text)
 		close:SetScript("OnClick", function()
 			copyBox:Hide()
 		end)
-		tinsert(UISpecialFrames, "LootTrackerCopyBox")
+		-- (Escape closes it: Blizzard's list of such frames. Not in the Gamepad
+		-- UI, where an addon's entry there taints the controller's closing.)
+		if not API.IsGamepadUI() then
+			tinsert(UISpecialFrames, "LootTrackerCopyBox")
+		end
+		API.IgnorePadNav(copyBox)
 	end
 	text = tostring(text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
 	copyBox.text = text

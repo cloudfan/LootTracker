@@ -159,19 +159,13 @@ function ns.ToggleFold(entry)
 	end
 end
 
--- A source's right-click menu: fold it, forget it. Without menus on this
--- client, Shift+right-click forgets it.
+-- A source's right-click menu: fold it, forget it (API.Menu: a plain list in
+-- the controller's Gamepad UI).
 function ns.SourceMenu(owner, entry)
 	if not entry then
 		return
 	end
-	if not (MenuUtil and MenuUtil.CreateContextMenu) then
-		if IsShiftKeyDown() then
-			ns.DeleteEntry(entry)
-		end
-		return
-	end
-	MenuUtil.CreateContextMenu(owner, function(_, root) -- RETEST
+	API.Menu(owner, function(_, root)
 		root:CreateTitle(entry.name or "?")
 		root:CreateButton(ns.Folded(entry.key) and "Show Its Loot" or "Fold Its Loot", function()
 			ns.ToggleFold(entry)
@@ -202,7 +196,7 @@ function ns.SourceTooltip(owner, entry)
 		end
 	end
 	GameTooltip:AddLine("Click to fold or unfold its loot.", 0.6, 0.6, 0.6)
-	GameTooltip:AddLine((MenuUtil and MenuUtil.CreateContextMenu) and "Right-click to forget it." or "Shift+right-click to forget it.", 0.6, 0.6, 0.6)
+	GameTooltip:AddLine("Right-click to forget it.", 0.6, 0.6, 0.6)
 	GameTooltip:Show()
 end
 
@@ -289,6 +283,8 @@ end
 function ns.NewStyleFrame(key, barWidth)
 	local frame = CreateFrame("Frame", "LootTracker_" .. key, UIParent)
 	frame:Hide()
+	-- Off the controller's navigation (Gamepad UI: see API.IgnorePadNav).
+	API.IgnorePadNav(frame)
 	frame:SetFrameStrata("MEDIUM")
 	frame:SetClampedToScreen(true)
 	frame:SetMovable(true)

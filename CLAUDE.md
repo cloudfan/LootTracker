@@ -16,6 +16,7 @@ A World of Warcraft: Forever addon (`## Interface: 16001`, Lua 5.1), also listed
 ## Rules
 
 - No combat log, no `GetSpellInfo` / `GetItemInfo` (vendor value is `C_Item.GetItemInfo`'s sell price). Guard secret values with `API.IsSecret` / `API.Plain`.
+- WoW Forever's controller mode (the Gamepad UI, `API.IsGamepadUI`): addon code that its navigation walks over, that opens Blizzard's menus or panels, or that writes into Blizzard's tables taints the controller, and the game blocks its actions and offers to disable the addon (as FlareUI found, `TaintWatch.lua` and its Gamepad notes). So every frame of ours goes through `API.IgnorePadNav` (Blizzard's `SmartNavigation_MarkFrameIgnored`, retried until that is loaded and out of a fight), every menu through `API.Menu` (Blizzard's `MenuUtil` menu with a keyboard, a plain list of our own in the Gamepad UI), `ns.OpenSettings` refuses with a message there, and the copy box stays out of `UISpecialFrames` there. Keep new frames and menus on these.
 - With Pillars UI's or CRPGui's Loot Tracker module loaded (`PillarsUI_LootTracker`, `CRPGui_LootTracker`), this addon stands down (`ns.standingDown`, checked on every event): no tracking, its frame hidden.
 - Saved data is its own (`LootTrackerDB` per character; `LootTrackerNames`, `LootTrackerPrices`, `LootTrackerSettings` account-wide); it never reads Pillars UI's (the owner's choice).
 - Keep the README's settings table in step with the defaults in `Data.lua` and the controls in `Settings.lua`.

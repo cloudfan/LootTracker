@@ -429,6 +429,9 @@ function ns.CreateScanButton()
 	frame:HookScript("OnHide", Closed)
 	-- A holder of ours over the window watches which page shows.
 	local holder = CreateFrame("Frame", nil, frame)
+	-- Off the controller's navigation of the auction house (Gamepad UI: see
+	-- API.IgnorePadNav); the Scan button is in it.
+	API.IgnorePadNav(holder)
 	holder:SetAllPoints()
 	holder:SetFrameLevel(frame:GetFrameLevel() + 20)
 	scanButton = CreateFrame("Button", "LootTrackerScanButton", holder, "UIPanelButtonTemplate")

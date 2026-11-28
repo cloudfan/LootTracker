@@ -153,27 +153,17 @@ local function Dropdown(col, label, key, items, tooltip, disabled)
 	end
 	button:SetScript("OnClick", function(self)
 		local list = items()
-		if MenuUtil and MenuUtil.CreateContextMenu then
-			MenuUtil.CreateContextMenu(self, function(_, root)
-				root:CreateTitle(label)
-				for _, item in ipairs(list) do
-					root:CreateRadio(item.label, function()
-						return Get(key) == item.value
-					end, function()
-						Set(key, item.value)
-					end)
-				end
-			end)
-		else
-			-- No menus on this client: each click picks the next choice.
-			local index = 1
-			for i, item in ipairs(list) do
-				if item.value == Get(key) then
-					index = i % #list + 1
-				end
+		-- Blizzard's menu; in the controller's Gamepad UI a plain list (API.Menu).
+		API.Menu(self, function(_, root)
+			root:CreateTitle(label)
+			for _, item in ipairs(list) do
+				root:CreateRadio(item.label, function()
+					return Get(key) == item.value
+				end, function()
+					Set(key, item.value)
+				end)
 			end
-			Set(key, list[index].value)
-		end
+		end)
 	end)
 	Tooltip(button, label, tooltip)
 	refreshers[#refreshers + 1] = function()
@@ -450,6 +440,10 @@ end)
 
 -- Into Blizzard's options ----------------------------------------------------------
 
+-- Off the controller's navigation (Gamepad UI: see API.IgnorePadNav): use the
+-- touch screen or a mouse on it there.
+API.IgnorePadNav(panel)
+
 local category
 if Settings and Settings.RegisterCanvasLayoutCategory then
 	category = Settings.RegisterCanvasLayoutCategory(panel, "Loot Tracker")
@@ -459,6 +453,13 @@ elseif InterfaceOptions_AddCategory then
 end
 
 function ns.OpenSettings()
+	-- In the controller's Gamepad UI, Blizzard's options opened from an
+	-- addon's code take the controller's focus tainted (blocked actions): the
+	-- player opens them with the controller instead.
+	if API.IsGamepadUI() then
+		API.Print("with a controller, open Options > AddOns > Loot Tracker yourself: opened from here, it would break the controller's navigation.")
+		return
+	end
 	if category and Settings.OpenToCategory then
 		Settings.OpenToCategory(category.GetID and category:GetID() or category.ID)
 	elseif InterfaceOptionsFrame_OpenToCategory then

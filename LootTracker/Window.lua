@@ -364,11 +364,8 @@ local function Radio(root, label, key, value)
 end
 
 local function Menu(owner)
-	if not (MenuUtil and MenuUtil.CreateContextMenu) then
-		ns.OpenSettings()
-		return
-	end
-	MenuUtil.CreateContextMenu(owner, function(_, root) -- RETEST
+	-- Blizzard's menu; in the controller's Gamepad UI a plain list (API.Menu).
+	API.Menu(owner, function(_, root)
 		root:CreateTitle("Loot Tracker")
 		root:CreateCheckbox("This Session Only", function()
 			return Setting("scope") == "session"
@@ -461,6 +458,8 @@ local function Build()
 		end
 	end
 	frame = frame or CreateFrame("Frame", "LootTracker", UIParent)
+	-- Off the controller's navigation (Gamepad UI: see API.IgnorePadNav).
+	API.IgnorePadNav(frame)
 	frame:SetFrameStrata("MEDIUM")
 	frame:SetSize(tonumber(Setting("width")) or 300, tonumber(Setting("height")) or 420)
 	frame:EnableMouse(true)
