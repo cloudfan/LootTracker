@@ -249,8 +249,7 @@ end
 -- CreateButton (a submenu when entries are added to what it returns),
 -- CreateCheckbox and CreateRadio (label, isSelected, setSelected),
 -- CreateDivider). Blizzard's menu with a mouse and keyboard; in the Gamepad
--- UI, or without MenuUtil, a plain list of our own, its submenus as sections.
-local plain
+-- UI, or without MenuUtil, our own list drawn as Blizzard's (below).
 
 local function Node(kind, label, a, b)
 	local node = { kind = kind, label = label, a = a, b = b, children = {} }
@@ -276,120 +275,250 @@ local function Node(kind, label, a, b)
 	return node
 end
 
-local ROW = 20
+-- Our list for the Gamepad UI, drawn as Blizzard's menu is: its menu art,
+-- its checkbox and radio ticks, submenus flying out beside their row. Only
+-- art: nothing of Blizzard's menu code runs, so the controller is not handed
+-- anything. Each atlas is checked first; without it, a plainer stand-in.
+local function HasAtlas(name)
+	return C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(name) and true or false
+end
 
-local function PlainMenu(owner, root)
-	if not plain then
-		plain = CreateFrame("Frame", "LootTrackerPlainMenu", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-		plain:SetFrameStrata("FULLSCREEN_DIALOG")
-		plain:SetClampedToScreen(true)
-		plain:EnableMouse(true)
-		if plain.SetBackdrop then
-			plain:SetBackdrop({
-				bgFile = "Interface\\Buttons\\WHITE8X8",
-				edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-				edgeSize = 12,
-				insets = { left = 3, right = 3, top = 3, bottom = 3 },
-			})
-			plain:SetBackdropColor(0.05, 0.05, 0.05, 0.96)
-			plain:SetBackdropBorderColor(0.6, 0.6, 0.6, 1)
-		end
-		plain.rows = {}
-		-- A click anywhere else closes it.
-		plain:SetScript("OnUpdate", function(self)
-			if self.opened and (IsMouseButtonDown("LeftButton") or IsMouseButtonDown("RightButton")) and not self:IsMouseOver() then
-				self:Hide()
-			end
-		end)
-		plain:SetScript("OnShow", function(self)
-			self.opened = false
-			C_Timer.After(0.2, function()
-				self.opened = true
-			end)
-		end)
-		API.IgnorePadNav(plain)
-	end
-	local lines = {}
-	local function Walk(node, depth)
-		for _, child in ipairs(node.children) do
-			if child.kind == "button" and #child.children > 0 then
-				-- A submenu: a heading, its entries under it.
-				lines[#lines + 1] = { kind = "heading", label = child.label, depth = depth }
-				Walk(child, depth + 1)
-			else
-				child.depth = depth
-				lines[#lines + 1] = child
-			end
+local function SetArt(texture, atlases, file)
+	for _, name in ipairs(atlases) do
+		if HasAtlas(name) and pcall(texture.SetAtlas, texture, name) then -- RETEST
+			return true
 		end
 	end
-	Walk(root, 0)
-	lines[#lines + 1] = { kind = "divider", depth = 0 }
-	lines[#lines + 1] = { kind = "button", label = CLOSE or "Close", depth = 0, a = function() end }
-	local width, y = 180, 8
-	for i, line in ipairs(lines) do
-		local row = plain.rows[i]
-		if not row then
-			row = CreateFrame("Button", nil, plain)
-			row:SetHeight(ROW)
-			row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-			row.text:SetPoint("LEFT", 0, 0)
-			row.text:SetJustifyH("LEFT")
-			row.line = row:CreateTexture(nil, "ARTWORK")
-			row.line:SetHeight(1)
-			row.line:SetPoint("LEFT", 0, 0)
-			row.line:SetPoint("RIGHT", 0, 0)
-			row.line:SetColorTexture(0.5, 0.5, 0.5, 0.6)
-			row.hover = row:CreateTexture(nil, "HIGHLIGHT")
-			row.hover:SetAllPoints()
-			row.hover:SetColorTexture(1, 1, 1, 0.12)
-			plain.rows[i] = row
+	if file then
+		texture:SetTexture(file)
+	end
+	return false
+end
+
+local MENU_ROW, MENU_PAD, MENU_TICK = 20, 10, 16
+local lists = {}          -- by level: 1 the menu, 2 a submenu flying out of it, ...
+local menuOwner
+local CloseMenus
+
+local function MenuBackground(list)
+	-- Blizzard's dropdown menu background (a sliced atlas, reaching past the
+	-- frame for its shadow); else a tooltip-style backdrop.
+	local back = list:CreateTexture(nil, "BACKGROUND")
+	if HasAtlas("common-dropdown-bg") and back.SetTextureSliceMargins and pcall(back.SetAtlas, back, "common-dropdown-bg") then -- RETEST
+		pcall(back.SetTextureSliceMargins, back, 50, 50, 50, 50)
+		if Enum and Enum.UITextureSliceMode then
+			pcall(back.SetTextureSliceMode, back, Enum.UITextureSliceMode.Stretched)
 		end
-		local height = line.kind == "divider" and 8 or ROW
+		back:SetPoint("TOPLEFT", -11, 11)
+		back:SetPoint("BOTTOMRIGHT", 11, -11)
+		return
+	end
+	back:Hide()
+	if list.SetBackdrop then
+		list:SetBackdrop({
+			bgFile = "Interface\\Buttons\\WHITE8X8",
+			edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+			edgeSize = 12,
+			insets = { left = 3, right = 3, top = 3, bottom = 3 },
+		})
+		list:SetBackdropColor(0.06, 0.06, 0.07, 0.97)
+		list:SetBackdropBorderColor(0.55, 0.55, 0.55, 1)
+	end
+end
+
+local function MenuRow(list)
+	local row = CreateFrame("Button", nil, list)
+	row:SetHeight(MENU_ROW)
+	row.hover = row:CreateTexture(nil, "BACKGROUND")
+	row.hover:SetAllPoints()
+	row.hover:SetColorTexture(1, 1, 1, 0.1)
+	row.hover:Hide()
+	row.box = row:CreateTexture(nil, "ARTWORK")
+	row.box:SetSize(MENU_TICK, MENU_TICK)
+	row.box:SetPoint("LEFT", 0, 0)
+	row.tick = row:CreateTexture(nil, "OVERLAY")
+	row.tick:SetSize(MENU_TICK, MENU_TICK)
+	row.tick:SetPoint("CENTER", row.box)
+	row.text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+	row.text:SetJustifyH("LEFT")
+	row.text:SetWordWrap(false)
+	row.arrow = row:CreateTexture(nil, "ARTWORK")
+	row.arrow:SetSize(12, 12)
+	row.arrow:SetPoint("RIGHT", 0, 0)
+	SetArt(row.arrow, { "common-dropdown-icon-next" }, [[Interface\ChatFrame\ChatFrameExpandArrow]])
+	row.line = row:CreateTexture(nil, "ARTWORK")
+	row.line:SetPoint("LEFT", 0, 0)
+	row.line:SetPoint("RIGHT", 0, 0)
+	if not SetArt(row.line, { "common-dropdown-divider" }) then
+		row.line:SetTexture([[Interface\Common\UI-TooltipDivider-Transparent]])
+	end
+	row.line:SetHeight(8)
+	return row
+end
+
+local function MenuList(level)
+	local list = lists[level]
+	if list then
+		return list
+	end
+	list = CreateFrame("Frame", "LootTrackerMenuList" .. level, UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+	list:SetFrameStrata("FULLSCREEN_DIALOG")
+	list:SetFrameLevel(10 + level * 10)
+	list:SetClampedToScreen(true)
+	list:EnableMouse(true)
+	list:Hide()
+	list.level, list.rows = level, {}
+	MenuBackground(list)
+	API.IgnorePadNav(list)
+	if level == 1 then
+		-- A click outside every open list closes them (as Blizzard's menu does).
+		list:SetScript("OnShow", function(self)
+			pcall(self.RegisterEvent, self, "GLOBAL_MOUSE_DOWN")
+		end)
+		list:SetScript("OnHide", function(self)
+			self:UnregisterAllEvents()
+			for i = 2, #lists do
+				lists[i]:Hide()
+			end
+		end)
+		list:SetScript("OnEvent", function()
+			for i = 1, #lists do
+				if lists[i]:IsShown() and lists[i]:IsMouseOver() then
+					return
+				end
+			end
+			if menuOwner and menuOwner.IsMouseOver and menuOwner:IsMouseOver() then
+				return
+			end
+			CloseMenus()
+		end)
+	end
+	lists[level] = list
+	return list
+end
+
+CloseMenus = function()
+	for i = #lists, 1, -1 do
+		lists[i]:Hide()
+	end
+	menuOwner = nil
+end
+
+local ShowList
+
+-- A row's tick: Blizzard's menu square (checkbox) or circle (radio).
+local function PaintTick(row, entry)
+	local radio = entry.kind == "radio"
+	SetArt(row.box, radio and { "common-dropdown-tickradial", "checkbox-minimal" } or { "common-dropdown-ticksquare", "checkbox-minimal" },
+		[[Interface\Buttons\UI-CheckBox-Up]])
+	SetArt(row.tick, radio and { "common-dropdown-icon-radialtick-yellow", "checkmark-minimal" } or { "common-dropdown-icon-checkmark-yellow", "checkmark-minimal" },
+		[[Interface\Buttons\UI-CheckBox-Check]])
+	row.tick:SetShown(entry.a and entry.a() and true or false)
+end
+
+ShowList = function(level, node, anchor)
+	for i = #lists, level + 1, -1 do
+		lists[i]:Hide()
+	end
+	local list = MenuList(level)
+	list.node = node
+	local entries = node.children
+	local width, y = 120, MENU_PAD
+	for i, entry in ipairs(entries) do
+		local row = list.rows[i] or MenuRow(list)
+		list.rows[i] = row
+		local kind = entry.kind
+		local submenu = kind == "button" and #entry.children > 0
+		local clickable = kind == "button" or kind == "check" or kind == "radio"
+		local ticked = kind == "check" or kind == "radio"
+		local height = kind == "divider" and 10 or MENU_ROW
 		row:SetHeight(height)
 		row:ClearAllPoints()
-		row:SetPoint("TOPLEFT", 10 + (line.depth or 0) * 10, -y)
-		row:SetPoint("RIGHT", plain, "RIGHT", -10, 0)
-		row.line:SetShown(line.kind == "divider")
-		row.text:SetShown(line.kind ~= "divider")
-		local clickable = line.kind == "button" or line.kind == "check" or line.kind == "radio"
-		row:EnableMouse(clickable)
-		row.hover:SetShown(clickable)
-		local text = line.label or ""
-		if line.kind == "check" or line.kind == "radio" then
-			local on = line.a and line.a() and true or false
-			text = (on and "|cffffd100[x]|r " or "|cff808080[ ]|r ") .. text
-		end
-		row.text:SetText(text)
-		if line.kind == "title" or line.kind == "heading" then
-			row.text:SetTextColor(1, 0.82, 0)
+		row:SetPoint("TOPLEFT", MENU_PAD, -y)
+		row:SetPoint("RIGHT", list, "RIGHT", -MENU_PAD, 0)
+		row.line:SetShown(kind == "divider")
+		row.text:SetShown(kind ~= "divider")
+		row.box:SetShown(ticked)
+		row.tick:SetShown(false)
+		row.arrow:SetShown(submenu)
+		row.text:ClearAllPoints()
+		row.text:SetPoint("LEFT", ticked and (MENU_TICK + 4) or 0, 0)
+		row.text:SetPoint("RIGHT", submenu and -16 or 0, 0)
+		row.text:SetText(entry.label or "")
+		if kind == "title" then
+			row.text:SetFontObject("GameFontNormalSmall")
 		else
-			row.text:SetTextColor(1, 1, 1)
+			row.text:SetFontObject("GameFontHighlight")
 		end
-		row:SetScript("OnClick", clickable and function()
-			plain:Hide()
-			if line.kind == "button" then
-				if line.a then
-					line.a()
+		if ticked then
+			PaintTick(row, entry)
+		end
+		row:EnableMouse(clickable)
+		row:SetScript("OnEnter", clickable and function(self)
+			self.hover:Show()
+			if submenu then
+				ShowList(level + 1, entry, self)
+			else
+				for j = #lists, level + 1, -1 do
+					lists[j]:Hide()
 				end
-			elseif line.b then
-				line.b()
+			end
+		end or nil)
+		row:SetScript("OnLeave", function(self)
+			self.hover:Hide()
+		end)
+		row:SetScript("OnClick", clickable and function(self)
+			if submenu then
+				-- (a tap, with no hover first: open it)
+				ShowList(level + 1, entry, self)
+			elseif kind == "button" then
+				CloseMenus()
+				if entry.a then
+					entry.a()
+				end
+			elseif kind == "check" then
+				-- A checkbox keeps the menu open, as Blizzard's does.
+				if entry.b then
+					entry.b()
+				end
+				PaintTick(self, entry)
+			else
+				CloseMenus()
+				if entry.b then
+					entry.b()
+				end
 			end
 		end or nil)
 		row:Show()
-		width = math.max(width, row.text:GetStringWidth() + 30 + (line.depth or 0) * 10)
+		width = math.max(width, row.text:GetStringWidth() + (ticked and MENU_TICK + 4 or 0) + (submenu and 20 or 0) + 2 * MENU_PAD + 8)
 		y = y + height
 	end
-	for i = #lines + 1, #plain.rows do
-		plain.rows[i]:Hide()
+	for i = #entries + 1, #list.rows do
+		list.rows[i]:Hide()
 	end
-	plain:SetSize(width, y + 8)
-	plain:ClearAllPoints()
-	if owner and owner.GetCenter and owner:GetCenter() then
-		plain:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, -2)
+	list:SetSize(width, y + MENU_PAD)
+	list:ClearAllPoints()
+	if level > 1 and anchor then
+		list:SetPoint("TOPLEFT", anchor, "TOPRIGHT", MENU_PAD + 2, MENU_PAD)
+	elseif anchor and anchor.GetCenter and anchor:GetCenter() then
+		list:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
 	else
-		plain:SetPoint("CENTER")
+		list:SetPoint("CENTER")
 	end
-	plain:Show()
+	list:Show()
+end
+
+local function PlainMenu(owner, root)
+	-- The same owner again closes it, as Blizzard's menu does.
+	if lists[1] and lists[1]:IsShown() then
+		local same = menuOwner == owner
+		CloseMenus()
+		if same then
+			return
+		end
+	end
+	menuOwner = owner
+	ShowList(1, root, owner)
 end
 
 function API.Menu(owner, build)
