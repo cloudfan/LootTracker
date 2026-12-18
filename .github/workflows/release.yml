@@ -84,6 +84,8 @@ jobs:
 
           Unzip into World of Warcraft\\_forever_\\Interface\\AddOns\\ (Forever; _classic_beta_ for Forever Beta) or World of Warcraft\\_retail_\\Interface\\AddOns\\ (Midnight) so you have AddOns\\LootTracker\\LootTracker.toc, then restart the client. It stays off while CRPGui's or Pillars UI's Loot Tracker module is on.
 
+          2.3.1: FlareUI style: the gear and filter icons in FlareUI's struck bronze (they showed white), the gear level with the funnel.
+
           2.3.0: the FlareUI style's header as FlareUI's tracker (Loot Tracker and its count, FlareUI's minimize button, filter funnel and gear on the right, its spacing); a source's count at the right edge (Loot History, Quest Tracker, FlareUI; RuneLite stays RuneLite's); Gold Values (as each style shows them, coin icons, or G.S.C in the coins' colors); Minimize Toward the top or the bottom.
 
           2.2.4: with a controller, Loot Tracker's menus are drawn like the game's own (its menu art, ticks, and submenus flying out) instead of a plain text list.

@@ -175,10 +175,12 @@ end
 -- pointed at, the gradient lightens. Without gradients, a plain tint.
 local BRONZE = { TOP = 1.12, BOTTOM = 0.68, HOVER = 0.15, SHADOW = { 0, 0, 0, 0.85 }, LIGHT = { 1, 0.93, 0.75, 0.16 } }
 
+-- (White first, then the gradient over it, as FlareUI paints: a vertex
+-- color set after the gradient would replace it.)
 local function Gradient(texture, top, bottom)
+	texture:SetVertexColor(1, 1, 1, 1)
 	if CreateColor and texture.SetGradient and pcall(texture.SetGradient, texture, "VERTICAL",
 		CreateColor(bottom[1], bottom[2], bottom[3], 1), CreateColor(top[1], top[2], top[3], 1)) then -- RETEST
-		texture:SetVertexColor(1, 1, 1, 1)
 		return
 	end
 	texture:SetVertexColor((top[1] + bottom[1]) / 2, (top[2] + bottom[2]) / 2, (top[3] + bottom[3]) / 2, 1)
@@ -195,12 +197,15 @@ end
 -- A 14 px header button: a FlareUI icon (glyph: a file in Media) in struck
 -- bronze, or, with no glyph, Blizzard's tracker fold arrow, grayed and tinted
 -- the heading's bronze, as FlareUI's minimize button. active: lit solid.
-local function IconButton(parent, glyph)
+-- y: the glyph moved down (the gear sits high in its texture, 3 of 24 px;
+-- FlareUI's meter moves it 2.5 at 16 px).
+local function IconButton(parent, glyph, y)
 	local b = CreateFrame("Button", nil, parent)
 	b:SetSize(BOX, BOX)
 	b.icon = b:CreateTexture(nil, "ARTWORK", nil, 2)
 	if glyph then
-		b.icon:SetAllPoints()
+		b.icon:SetPoint("TOPLEFT", 0, y or 0)
+		b.icon:SetPoint("BOTTOMRIGHT", 0, y or 0)
 		b.shadow = b:CreateTexture(nil, "ARTWORK", nil, 0)
 		b.shadow:SetPoint("TOPLEFT", b.icon, "TOPLEFT", 1, -1)
 		b.shadow:SetPoint("BOTTOMRIGHT", b.icon, "BOTTOMRIGHT", 1, -1)
@@ -365,7 +370,7 @@ local function Build()
 	end, "Click for the next: All Time, This Session, This Instance. Right-click goes back.")
 	frame.filter = filter
 
-	local menu = IconButton(title, "FlareUI-Settings")
+	local menu = IconButton(title, "FlareUI-Settings", -2)
 	menu:SetPoint("RIGHT", filter, "LEFT", -4, 0)
 	menu:SetScript("OnClick", function(self)
 		if ns.ShowMenu then
