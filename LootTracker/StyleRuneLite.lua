@@ -264,7 +264,7 @@ local function Render(frame, entries, width)
 	ns.StyleFont(overall.count, 12, FONT, "soft")
 	ns.StyleFont(overall.value, 12, FONT, "soft")
 	Labeled(overall.count, "Total count: ", kills)
-	Labeled(overall.value, "Total value: ", ns.ShortMoney(value))
+	Labeled(overall.value, "Total value: ", ns.ShortValue(value))
 
 	local slotWidth = math.max(16, math.floor((width - (COLUMNS - 1)) / COLUMNS))
 	local slotHeight = math.floor(slotWidth * 0.9 + 0.5)
@@ -303,7 +303,7 @@ local function Render(frame, entries, width)
 		title.kills:SetText(grouped and (entry.count or 0) > 1 and ("x " .. entry.count) or "")
 		title.kills:SetTextColor(unpack(LIGHT_GRAY))
 		local entryValue = ns.Value(entry)
-		title.value:SetText(entryValue > 0 and ns.ShortMoney(entryValue) or "")
+		title.value:SetText(entryValue > 0 and ns.ShortValue(entryValue) or "")
 		title.value:SetTextColor(unpack(LIGHT_GRAY))
 		-- The name gives way to the value.
 		title.name:SetWidth(0)
@@ -321,7 +321,7 @@ local function Render(frame, entries, width)
 				slot.icon:SetTexture([[Interface\Icons\INV_Misc_Coin_01]])
 				slot.icon:Show()
 				slot.money = entry.money
-				slot.count:SetText(ns.ShortMoney(entry.money))
+				slot.count:SetText(ns.ShortValue(entry.money))
 				slot.count:SetTextColor(1, 1, 0)
 			end
 			for _, item in ipairs(entry.items) do

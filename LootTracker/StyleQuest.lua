@@ -3,7 +3,7 @@ local API = ns.API
 
 -- Style "quest": in the look of the game's quest tracker (the objective
 -- tracker). No panel: a header ("Loot", the total, a minimize button), then
--- each source as a quest title (its kill count in brackets, like a quest's
+-- each source as a quest title (its kill count in brackets at the right edge, like a quest's
 -- level) with its loot under it as objectives ("- 4 Linen Cloth"). Titles in
 -- the tracker's gold, brighter while hovered; objectives in its soft white,
 -- items of Uncommon and up in their quality's color. While unlocked, a faint
@@ -29,6 +29,7 @@ end
 -- A title's objectives light up with it, as the tracker's do.
 local function HoverBlock(title, inside)
 	SetColor(title.name, inside and HEADER_HIGHLIGHT or HEADER)
+	SetColor(title.count, inside and HEADER_HIGHLIGHT or HEADER)
 	for _, line in ipairs(title.block or {}) do
 		if line.plain then
 			SetColor(line.name, inside and NORMAL_HIGHLIGHT or NORMAL)
@@ -43,8 +44,11 @@ local function NewTitle()
 	row.name:SetPoint("LEFT", 4, 0)
 	row.name:SetJustifyH("LEFT")
 	row.name:SetWordWrap(false)
+	-- Its kill count at the right edge, in brackets (a quest's level), its value left of it.
+	row.count = row:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+	row.count:SetPoint("RIGHT", -2, 0)
 	row.value = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-	row.value:SetPoint("RIGHT", -2, 0)
+	row.value:SetPoint("RIGHT", row.count, "LEFT", -6, 0)
 	row.name:SetPoint("RIGHT", row.value, "LEFT", -6, 0)
 	ns.SourceScripts(row, HoverBlock)
 	return row
@@ -180,6 +184,10 @@ local function Refresh(frame)
 	local unlocked = not ns.Locked()
 	frame.back:SetShown(unlocked)
 	frame.grip:SetShown(unlocked and not ns.Minimized())
+	-- Minimized: the header alone, at the top or the bottom (Minimize Toward).
+	if ns.Minimized() then
+		ns.MinimizedPlace(frame, 30)
+	end
 	PaintMinimize(frame)
 end
 
@@ -187,7 +195,7 @@ local function RenderHeader(frame)
 	ns.StyleFont(frame.header.text, 14)
 	ns.StyleFont(frame.header.value, 11)
 	local total = ns.Totals and ns.Totals().value or 0
-	frame.header.value:SetText(total > 0 and ns.Money(total) or "")
+	frame.header.value:SetText(total > 0 and ns.FullValue(total) or "")
 	local scope = Setting("scope")
 	frame.header.text:SetText(scope == "session" and "Loot: Session" or scope == "instance" and "Loot: Instance" or "Loot")
 	frame.grip:SetShown(not ns.Locked() and not ns.Minimized())
@@ -229,17 +237,19 @@ local function Render(frame, entries, width)
 		title:SetPoint("RIGHT")
 		ns.StyleFont(title.name, 12)
 		ns.StyleFont(title.value, 10)
-		local count = grouped and (entry.count or 0) > 1 and ("[" .. entry.count .. "] ") or ""
-		title.name:SetText(count .. (entry.name or "?"))
+		ns.StyleFont(title.count, 12)
+		title.count:SetText(grouped and (entry.count or 0) > 1 and ("[" .. entry.count .. "]") or "")
+		SetColor(title.count, HEADER)
+		title.name:SetText(entry.name or "?")
 		SetColor(title.name, HEADER)
 		local value = ns.Value(entry)
-		title.value:SetText(value > 0 and ns.ShortMoney(value) or "")
+		title.value:SetText(value > 0 and ns.ShortValue(value) or "")
 		SetColor(title.value, DIM)
 		title:Show()
 		y = y + TITLE
 		if not ns.Folded(entry.key) then
 			if (entry.money or 0) > 0 then
-				local line = Objective(title, "- " .. ns.Money(entry.money), NORMAL, true)
+				local line = Objective(title, "- " .. ns.FullValue(entry.money), NORMAL, true)
 				line.link, line.money = nil, entry.money
 			end
 			if iconsView then
@@ -271,7 +281,7 @@ local function Render(frame, entries, width)
 					end
 					local itemValue = showValue and ns.ItemValue(item) or 0
 					local line = Objective(title, ("- %d %s"):format(item.count or 1, ns.ItemName(item)), color, plain and (item.quality or 1) == 1,
-						itemValue > 0 and ns.ShortMoney(itemValue) or nil)
+						itemValue > 0 and ns.ShortValue(itemValue) or nil)
 					line.link, line.itemCount, line.money = item.link, item.count, nil
 				end
 			end

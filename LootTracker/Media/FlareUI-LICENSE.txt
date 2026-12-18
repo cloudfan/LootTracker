@@ -1,6 +1,15 @@
-FlareUI-Frames.tga and FlareUI-Ring.tga are FlareUI's own art
-(Media/Borders/FlareUI-Frames.tga and Media/Frames/Ring.tga in https://github.com/malkkav/FlareUI),
-used by the FlareUI style, under FlareUI's MIT License:
+Art from FlareUI (https://github.com/malkkav/FlareUI), used by the FlareUI style:
+
+  FlareUI-Frames.tga    FlareUI's frame border (Media/Borders/FlareUI-Frames.tga)
+  FlareUI-Filter.tga    FlareUI's quest tracker filter icon (Media/Icons/QTFilter.tga)
+  FlareUI-Settings.tga  FlareUI's settings gear (Media/Icons/DMSettings.tga)
+
+These are FlareUI's own art, under FlareUI's MIT License, below.
+
+  FlareUI-Ring.tga      the portrait ring (Media/Frames/Ring.tga in FlareUI): Blizzard
+                        Entertainment's World of Warcraft: Forever unit frame art, taken
+                        apart by FlareUI (FlareUI's LICENSES/README.txt says so);
+                        World of Warcraft (c) Blizzard Entertainment, Inc.
 
 MIT License
 

@@ -5,11 +5,15 @@ local API = ns.API
 -- (malkkav/FlareUI, Modules/ObjectiveTracker.lua), with its art (MIT, see
 -- Media/FlareUI-LICENSE.txt): the dark dialog background at 75% in FlareUI's
 -- frame border (Media/FlareUI-Frames.tga, a 16 px edge, tinted its bronze
--- #A67D45); a 30 px header ("Loot" in light bronze, the number of sources,
--- the scope as a word you click through, a 14 px bronze minimize box, the
--- menu arrow) over the game's tooltip divider; each source with its icon in
--- FlareUI's bronze ring (Media/FlareUI-Ring.tga), its count in soft orange
--- brackets and its name in FlareUI's title bronze; its items in their quality's colors
+-- #A67D45); a 30 px header as its tracker's ("Loot Tracker" in light bronze,
+-- the number of sources after it in dim gray, as its "Quests  24/40"; on the
+-- right, right to left 4 px apart: the minimize button (Blizzard's tracker
+-- fold arrows, grayed and tinted, as FlareUI's), the filter (FlareUI's funnel,
+-- lit while This Session or This Instance shows; a click goes on to the next)
+-- and the menu (FlareUI's gear)) over the game's tooltip divider; the list 14 px
+-- in from the sides and 10 px under the header; each source with its icon in
+-- the bronze ring (Media/FlareUI-Ring.tga), its name in FlareUI's title bronze,
+-- its value and its count in soft orange brackets at the right edge; its items in their quality's colors
 -- with bronze-edged icons (or a grid of them, Icons view); the total in a
 -- footer. A click on a source folds it; a right-click forgets it.
 
@@ -32,8 +36,12 @@ local ACCENT = { 0.85, 0.57, 0.40 }     -- orange, softened
 local TEXT = { 0.85, 0.81, 0.76 }       -- the objective gray, softened
 local DIM = { 0.63, 0.59, 0.54 }        -- the dim gray, softened
 
--- FlareUI's header: 30 px, its contents 8 px in, the divider 2 px above its foot.
-local HEADER, HEADER_INSET = 30, 8
+-- FlareUI's header: 30 px, its contents 8 px in, the divider 2 px above its
+-- foot; its text 14 px in from the frame's sides (PAD), the list 10 px under
+-- the header; its buttons 14 px (BOX), its fold arrows a little larger.
+local HEADER, HEADER_INSET, PAD, LIST_TOP, BOX = 30, 8, 14, 10, 14
+local FOLD_SCALE = 16 / 15
+local FOLD_COLLAPSE, FOLD_EXPAND = "ui-questtrackerbutton-secondary-collapse", "ui-questtrackerbutton-secondary-expand"
 local TITLE_HEIGHT, FOOTER_HEIGHT, HEAD, ROW = HEADER - 3, 22, 26, 18
 
 local heads, lines, icons
@@ -100,8 +108,11 @@ local function NewHead()
 	row.name:SetPoint("LEFT", row.portrait, "RIGHT", 6, 0)
 	row.name:SetJustifyH("LEFT")
 	row.name:SetWordWrap(false)
+	-- Its count at the right edge, its value left of it.
+	row.count = row:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+	row.count:SetPoint("RIGHT", -4, 0)
 	row.value = row:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-	row.value:SetPoint("RIGHT", -4, 0)
+	row.value:SetPoint("RIGHT", row.count, "LEFT", -6, 0)
 	row.name:SetPoint("RIGHT", row.value, "LEFT", -6, 0)
 	ns.SourceScripts(row, function(self, inside)
 		self.hover:SetShown(inside)
@@ -159,27 +170,127 @@ end
 
 -- Title bar buttons --------------------------------------------------------------------
 
-local function Tip(button, title, text)
-	button:SetScript("OnEnter", function(self)
-		if self.Hover then
-			self:Hover(true)
+-- FlareUI's header icons in struck bronze (its ns.BronzeIcon): a metal
+-- gradient over a dark copy 1 px down-right and a faint light copy 1 px up;
+-- pointed at, the gradient lightens. Without gradients, a plain tint.
+local BRONZE = { TOP = 1.12, BOTTOM = 0.68, HOVER = 0.15, SHADOW = { 0, 0, 0, 0.85 }, LIGHT = { 1, 0.93, 0.75, 0.16 } }
+
+local function Gradient(texture, top, bottom)
+	if CreateColor and texture.SetGradient and pcall(texture.SetGradient, texture, "VERTICAL",
+		CreateColor(bottom[1], bottom[2], bottom[3], 1), CreateColor(top[1], top[2], top[3], 1)) then -- RETEST
+		texture:SetVertexColor(1, 1, 1, 1)
+		return
+	end
+	texture:SetVertexColor((top[1] + bottom[1]) / 2, (top[2] + bottom[2]) / 2, (top[3] + bottom[3]) / 2, 1)
+end
+
+local function PaintBronze(icon, color, lit)
+	local lift = lit and BRONZE.HOVER or 0
+	local function Step(k)
+		return { math.min(1, color[1] * k + lift), math.min(1, color[2] * k + lift), math.min(1, color[3] * k + lift) }
+	end
+	Gradient(icon, Step(BRONZE.TOP), Step(BRONZE.BOTTOM))
+end
+
+-- A 14 px header button: a FlareUI icon (glyph: a file in Media) in struck
+-- bronze, or, with no glyph, Blizzard's tracker fold arrow, grayed and tinted
+-- the heading's bronze, as FlareUI's minimize button. active: lit solid.
+local function IconButton(parent, glyph)
+	local b = CreateFrame("Button", nil, parent)
+	b:SetSize(BOX, BOX)
+	b.icon = b:CreateTexture(nil, "ARTWORK", nil, 2)
+	if glyph then
+		b.icon:SetAllPoints()
+		b.shadow = b:CreateTexture(nil, "ARTWORK", nil, 0)
+		b.shadow:SetPoint("TOPLEFT", b.icon, "TOPLEFT", 1, -1)
+		b.shadow:SetPoint("BOTTOMRIGHT", b.icon, "BOTTOMRIGHT", 1, -1)
+		b.light = b:CreateTexture(nil, "ARTWORK", nil, 1)
+		b.light:SetPoint("TOPLEFT", b.icon, "TOPLEFT", 0, 1)
+		b.light:SetPoint("BOTTOMRIGHT", b.icon, "BOTTOMRIGHT", 0, 1)
+		for _, texture in ipairs({ b.icon, b.shadow, b.light }) do
+			texture:SetTexture(MEDIA .. glyph)
 		end
+		b.shadow:SetVertexColor(unpack(BRONZE.SHADOW))
+		b.light:SetVertexColor(unpack(BRONZE.LIGHT))
+	else
+		b.icon:SetPoint("CENTER")
+		b.icon:SetSize(BOX * FOLD_SCALE, BOX * FOLD_SCALE)
+	end
+	function b:SetPlus(plus)
+		self.plus = plus
+		if glyph then
+			return
+		end
+		-- Blizzard's fold arrows; without them, a bronze box with a dash or a plus.
+		if not self.fallback and ns.TrySetAtlas(self.icon, plus and FOLD_EXPAND or FOLD_COLLAPSE) then
+			if self.icon.SetDesaturated then
+				self.icon:SetDesaturated(true)
+			end
+		else
+			self.fallback = true
+			self.icon:Hide()
+			if not self.box then
+				self.box = ns.Outline(self, OUTER[1], OUTER[2], OUTER[3], 1, 0, "ARTWORK")
+				self.dash = ns.Fill(self, "ARTWORK", OUTER[1], OUTER[2], OUTER[3], 1)
+				self.dash:SetSize(8, 2)
+				self.dash:SetPoint("CENTER")
+				self.stem = ns.Fill(self, "ARTWORK", OUTER[1], OUTER[2], OUTER[3], 1)
+				self.stem:SetSize(2, 8)
+				self.stem:SetPoint("CENTER")
+			end
+			self.stem:SetShown(plus and true or false)
+		end
+		self:Paint(self.lit)
+	end
+	function b:Paint(lit)
+		self.lit = lit
+		if not glyph then
+			if self.fallback then
+				local c = lit and INNER or OUTER
+				self.box:SetColor(c[1], c[2], c[3], 1)
+				self.dash:SetColorTexture(c[1], c[2], c[3], 1)
+				self.stem:SetColorTexture(c[1], c[2], c[3], 1)
+			else
+				local k = lit and 1.15 or 1
+				self.icon:SetVertexColor(math.min(1, GOLD[1] * k), math.min(1, GOLD[2] * k), math.min(1, GOLD[3] * k), 1)
+			end
+			return
+		end
+		self.light:SetShown(not self.active)
+		if self.active then
+			Gradient(self.icon, GOLD, GOLD)
+		else
+			PaintBronze(self.icon, OUTER, lit)
+		end
+	end
+	b:HookScript("OnEnter", function(self)
+		self:Paint(true)
+	end)
+	b:HookScript("OnLeave", function(self)
+		self:Paint(false)
+	end)
+	b:SetPlus(false)
+	b:Paint(false)
+	return b
+end
+
+-- title and text: strings, or functions answering them.
+local function Tip(button, title, text)
+	button:HookScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
 		GameTooltip:SetText(type(title) == "function" and title() or title)
-		if text then
-			GameTooltip:AddLine(text, 1, 1, 1, true)
+		local line = type(text) == "function" and text() or text
+		if line then
+			GameTooltip:AddLine(line, 1, 1, 1, true)
 		end
 		GameTooltip:Show()
 	end)
-	button:SetScript("OnLeave", function(self)
-		if self.Hover then
-			self:Hover(false)
-		end
+	button:HookScript("OnLeave", function()
 		GameTooltip:Hide()
 	end)
 end
 
-local SCOPES = { all = "All", session = "Session", instance = "Instance" }
+local SCOPES = { all = "All Time", session = "This Session", instance = "This Instance" }
 local NEXT_SCOPE = { all = "session", session = "instance", instance = "all" }
 
 local function Build()
@@ -209,77 +320,60 @@ local function Build()
 		ns.Outline(panel, EDGE[1], EDGE[2], EDGE[3], 1, 1, "BORDER")
 	end
 
-	-- The title bar.
+	-- The header: "Loot Tracker" and the count in one line, as FlareUI's
+	-- "Quests  24/40"; its buttons on the right.
 	local title = CreateFrame("Frame", nil, frame)
 	title:SetPoint("TOPLEFT", HEADER_INSET, -3)
 	title:SetPoint("TOPRIGHT", -HEADER_INSET, -3)
 	title:SetHeight(TITLE_HEIGHT)
 	Rule(title, "BOTTOM", -2)
 	title.text = title:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-	title.text:SetPoint("LEFT", 0, 0)
-	title.count = title:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-	title.count:SetPoint("LEFT", title.text, "RIGHT", 6, 0)
+	title.text:SetPoint("LEFT", PAD - HEADER_INSET, 0)
+	title.text:SetJustifyH("LEFT")
+	title.text:SetWordWrap(false)
 	ns.DragHandle(frame, title)
 	frame.title = title
 
-	-- The menu: the arrow, in gold.
-	local arrow = CreateFrame("Button", nil, title)
-	arrow:SetSize(16, 16)
-	arrow:SetPoint("RIGHT", 2, 0)
-	arrow:SetNormalTexture([[Interface\ChatFrame\ChatFrameExpandArrow]])
-	local art = arrow:GetNormalTexture()
-	if art then
-		if art.SetRotation then
-			pcall(art.SetRotation, art, -math.pi / 2)
-		end
-		art:SetVertexColor(GOLD[1], GOLD[2], GOLD[3])
-	end
-	arrow:SetHighlightTexture([[Interface\Buttons\UI-Common-MouseHilight]], "ADD")
-	arrow:SetScript("OnClick", function(self)
-		if ns.ShowMenu then
-			ns.ShowMenu(self)
-		end
-	end)
-	Tip(arrow, "Loot Tracker Settings", "Scope, view, grouping, values, sorting, style, export, reset.")
-
-	-- Minimize: FlareUI's 14 px box, a 2 px dash (a plus while minimized),
-	-- all in bronze2, bronze3 while pointed at.
-	local minimize = CreateFrame("Button", nil, title)
-	minimize:SetSize(14, 14)
-	minimize:SetPoint("RIGHT", arrow, "LEFT", -6, 0)
-	minimize.box = ns.Outline(minimize, OUTER[1], OUTER[2], OUTER[3], 1, 0, "ARTWORK")
-	minimize.dash = ns.Fill(minimize, "ARTWORK", OUTER[1], OUTER[2], OUTER[3], 1)
-	minimize.dash:SetSize(8, 2)
-	minimize.dash:SetPoint("CENTER")
-	minimize.stem = ns.Fill(minimize, "ARTWORK", OUTER[1], OUTER[2], OUTER[3], 1)
-	minimize.stem:SetSize(2, 8)
-	minimize.stem:SetPoint("CENTER")
+	-- Right to left, 4 px apart: minimize, the filter, the menu.
+	local minimize = IconButton(title)
+	minimize:SetPoint("RIGHT", 0, 0)
 	minimize:SetScript("OnClick", ns.ToggleMinimized)
-	function minimize:Hover(inside)
-		local c = inside and INNER or OUTER
-		self.box:SetColor(c[1], c[2], c[3], 1)
-		self.dash:SetColorTexture(c[1], c[2], c[3], 1)
-		self.stem:SetColorTexture(c[1], c[2], c[3], 1)
-	end
 	Tip(minimize, function()
 		return ns.Minimized() and "Expand" or "Minimize"
 	end)
 	frame.minimize = minimize
 
-	-- The scope, as a word: a click goes on to the next.
-	local scope = CreateFrame("Button", nil, title)
-	scope:SetHeight(16)
-	scope:SetPoint("RIGHT", minimize, "LEFT", -8, 0)
-	scope.text = scope:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-	scope.text:SetPoint("RIGHT")
-	scope:SetScript("OnClick", function()
-		API.Set("lootTracker", "scope", NEXT_SCOPE[Setting("scope")] or "all")
+	local filter = IconButton(title, "FlareUI-Filter")
+	filter:SetPoint("RIGHT", minimize, "LEFT", -4, 0)
+	filter:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	filter:SetScript("OnClick", function(_, button)
+		local scope = Setting("scope")
+		local order = { "all", "session", "instance" }
+		local nextScope = NEXT_SCOPE[scope] or "all"
+		if button == "RightButton" then
+			-- (backwards)
+			for i, key in ipairs(order) do
+				if key == scope then
+					nextScope = order[(i + 1) % 3 + 1]
+				end
+			end
+		end
+		API.Set("lootTracker", "scope", nextScope)
 	end)
-	function scope:Hover(inside)
-		Color(self.text, inside and TEXT or DIM)
-	end
-	Tip(scope, "Shows", "All time, this session or this instance: a click goes on to the next.")
-	frame.scope = scope
+	Tip(filter, function()
+		return "Shows: " .. (SCOPES[Setting("scope")] or SCOPES.all)
+	end, "Click for the next: All Time, This Session, This Instance. Right-click goes back.")
+	frame.filter = filter
+
+	local menu = IconButton(title, "FlareUI-Settings")
+	menu:SetPoint("RIGHT", filter, "LEFT", -4, 0)
+	menu:SetScript("OnClick", function(self)
+		if ns.ShowMenu then
+			ns.ShowMenu(self)
+		end
+	end)
+	Tip(menu, "Loot Tracker Settings", "Scope, style, view, grouping, values, sorting, export, reset.")
+	title.text:SetPoint("RIGHT", menu, "LEFT", -6, 0)
 
 	-- The footer: a rule, the total.
 	local footer = CreateFrame("Frame", nil, frame)
@@ -288,16 +382,17 @@ local function Build()
 	footer:SetHeight(FOOTER_HEIGHT)
 	Rule(footer, "TOP")
 	footer.label = footer:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-	footer.label:SetPoint("LEFT", 0, 0)
+	footer.label:SetPoint("LEFT", PAD - HEADER_INSET, 0)
 	footer.label:SetText("Total")
 	footer.value = footer:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-	footer.value:SetPoint("RIGHT", -12, 0)
+	footer.value:SetPoint("RIGHT", -(PAD - HEADER_INSET), 0)
 	frame.footer = footer
 
-	-- The list 10 px under the header; the scroll bar 6 px in from the right.
-	frame.scroll:SetPoint("TOPLEFT", frame, "TOPLEFT", HEADER_INSET, -(HEADER + 10))
-	frame.scroll:SetPoint("BOTTOMRIGHT", footer, "TOPRIGHT", -6, 4)
-	frame.bar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -6, -(HEADER + 10))
+	-- The list 14 px in from both sides, 10 px under the header; the scroll
+	-- bar in its right margin, 6 px in from the frame's edge.
+	frame.scroll:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -(HEADER + LIST_TOP))
+	frame.scroll:SetPoint("BOTTOMRIGHT", footer, "TOPRIGHT", -(PAD - HEADER_INSET), 4)
+	frame.bar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -6, -(HEADER + LIST_TOP))
 	frame.bar:SetPoint("BOTTOMRIGHT", footer, "TOPRIGHT", HEADER_INSET - 6, 4)
 
 	frame.empty = frame.content:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
@@ -323,31 +418,27 @@ end
 
 local function Refresh(frame)
 	local minimized = ns.Minimized()
+	-- Minimized: the header alone, at the top or the bottom (Minimize Toward).
 	if minimized then
-		frame:SetHeight(HEADER + 3)
+		ns.MinimizedPlace(frame, HEADER + 3)
 	end
 	frame.footer:SetShown(not minimized)
 	frame.grip:SetShown(not minimized and not ns.Locked())
-	frame.minimize.stem:SetShown(minimized)
+	frame.minimize:SetPlus(minimized)
+	frame.filter.active = Setting("scope") ~= "all" or nil
+	frame.filter:Paint(frame.filter.lit)
 end
 
 local function RenderHeader(frame)
 	local title = frame.title
-	ns.StyleFont(title.text, 13)
-	ns.StyleFont(title.count, 11)
+	ns.StyleFont(title.text, 12)
 	Color(title.text, GOLD)
-	Color(title.count, DIM)
-	title.text:SetText("Loot")
-	title.count:SetText(#ns.Entries())
-	ns.StyleFont(frame.scope.text, 11)
-	frame.scope.text:SetText(SCOPES[Setting("scope")] or "All")
-	Color(frame.scope.text, DIM)
-	frame.scope:SetWidth(frame.scope.text:GetStringWidth() + 2)
+	title.text:SetText("Loot Tracker  " .. Hex(DIM) .. #ns.Entries() .. "|r")
 	local footer = frame.footer
 	ns.StyleFont(footer.label, 11)
 	ns.StyleFont(footer.value, 11)
 	Color(footer.label, SECTION)
-	footer.value:SetText(ns.Money(ns.Totals and ns.Totals().value or 0))
+	footer.value:SetText(ns.FullValue(ns.Totals and ns.Totals().value or 0))
 	Color(footer.value, TEXT)
 	Refresh(frame)
 end
@@ -369,11 +460,13 @@ local function Render(frame, entries, width)
 		row.portrait.icon:SetTexture(SourceIcon(entry))
 		ns.StyleFont(row.name, 12)
 		ns.StyleFont(row.value, 11)
-		local count = grouped and (entry.count or 0) > 1 and (Hex(ACCENT) .. "[" .. entry.count .. "]|r ") or ""
-		row.name:SetText(count .. (entry.name or "?"))
+		ns.StyleFont(row.count, 12)
+		row.count:SetText(grouped and (entry.count or 0) > 1 and ("[" .. entry.count .. "]") or "")
+		Color(row.count, ACCENT)
+		row.name:SetText(entry.name or "?")
 		Color(row.name, SECTION)
 		local value = ns.Value(entry)
-		row.value:SetText(value > 0 and ns.ShortMoney(value) or "")
+		row.value:SetText(value > 0 and ns.ShortValue(value) or "")
 		Color(row.value, GOLD)
 		row:Show()
 		y = y + HEAD + 2
@@ -424,7 +517,7 @@ local function Render(frame, entries, width)
 					line.name:SetText(ns.ItemName(item) .. ((item.count or 0) > 1 and (Hex(DIM) .. "  x" .. item.count .. "|r") or ""))
 					line.name:SetTextColor(r or 1, g or 1, b or 1)
 					local itemValue = showValue and ns.ItemValue(item) or 0
-					line.value:SetText(itemValue > 0 and ns.ShortMoney(itemValue) or "")
+					line.value:SetText(itemValue > 0 and ns.ShortValue(itemValue) or "")
 					Color(line.value, DIM)
 					line:Show()
 					y = y + ROW

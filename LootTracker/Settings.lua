@@ -329,6 +329,18 @@ EndRow()
 
 Header("View")
 Dropdown(1, "Style", "style", Items(ns.STYLES), "The window's look: Loot History (the game's group loot history window), Quest Tracker (the quest tracker's titles and objectives, no panel), RuneLite (RuneLite's Loot Tracker: gray boxes with item grids) or FlareUI (a dark panel in a bronze frame, ringed icons). The arrow's menu and a right-click on the other styles' title bars have it too.")
+Dropdown(2, "Minimize Toward", "minimizeTo", Items({
+	{ value = "top", label = "The Top" },
+	{ value = "bottom", label = "The Bottom" },
+}), "Quest Tracker and FlareUI: a minimized window keeps its header where the window's top was, or where its bottom was (for a window low on the screen).", function()
+	return Get("style") ~= "quest" and Get("style") ~= "flare"
+end)
+EndRow()
+Dropdown(1, "Gold Values", "moneyFormat", Items({
+	{ value = "style", label = "As the Style Shows" },
+	{ value = "coins", label = "Coin Icons" },
+	{ value = "decimal", label = "G.S.C" },
+}), "How gold is shown in the window: as each style shows it (a short form such as 12g on rows, the coins on a total), with the gold, silver and copper icons everywhere, or as G.S.C: 12.34.56, each part in its coin's color, the points white.")
 EndRow()
 Dropdown(1, "View", "view", Items({
 	{ value = "list", label = "List" },

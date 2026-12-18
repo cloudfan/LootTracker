@@ -43,6 +43,8 @@ local DEFAULTS = {
 	iconSize = 24,               -- Icons view: the icons' size
 	iconValue = false,           -- Icons view: the stack's auction value on each icon
 	valueShort = true,           -- values in short form (12g, 34s, 56c)
+	moneyFormat = "style",       -- gold values: "style" (as each style shows them), "coins" (with the coin icons, as the total) or "decimal" (G.S.C, each part in its coin's color)
+	minimizeTo = "top",          -- a minimized window (Quest Tracker, FlareUI): its header at the "top" or the "bottom" of where the window was
 	itemSort = "quality",        -- a source's items: "quality", "newest" or "value"
 	entrySort = "newest",        -- the sources: "newest" or "value"
 	portraits = true,            -- the creature's model beside its name
@@ -344,6 +346,47 @@ local function QualityColor(quality)
 	return 1, 1, 1
 end
 
+-- Gold values as Gold Values says --------------------------------------------------
+-- "style": as each style shows them (its short form on rows, the coins for a
+-- total); "coins": with the coin icons everywhere, as the total; "decimal":
+-- G.S.C, each part in its coin's color with white points (12.34.56; a value
+-- under a gold starts at its silver, under a silver at its copper).
+
+local COIN_COLORS = { "ffd700", "c7c7cf", "eda55f" } -- gold, silver, copper
+
+local function DecimalMoney(copper)
+	copper = math.max(0, math.floor(copper or 0))
+	local gold, silver, rest = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
+	local point = "|cffffffff.|r"
+	local function Part(i, n, padded)
+		return ("|cff%s%s|r"):format(COIN_COLORS[i], padded and ("%02d"):format(n) or tostring(n))
+	end
+	if gold > 0 then
+		return Part(1, gold) .. point .. Part(2, silver, true) .. point .. Part(3, rest, true)
+	elseif silver > 0 then
+		return Part(2, silver) .. point .. Part(3, rest, true)
+	end
+	return Part(3, rest)
+end
+
+-- A row's value (each style's short form by default) and a total's (the coins).
+local function ShortValue(copper)
+	local format = Setting("moneyFormat")
+	if format == "coins" then
+		return Money(copper)
+	elseif format == "decimal" then
+		return DecimalMoney(copper)
+	end
+	return ShortMoney(copper)
+end
+
+local function FullValue(copper)
+	if Setting("moneyFormat") == "decimal" then
+		return DecimalMoney(copper)
+	end
+	return Money(copper)
+end
+
 -- Values on lines ---------------------------------------------------------------------
 
 local function AuctionEach(link)
@@ -368,7 +411,13 @@ local function ValueText(link, count, each)
 		return nil
 	end
 	local copper = each and price or price * (count or 1)
-	local text = Setting("valueShort") and ShortMoney(copper) or Money(copper)
+	local format = Setting("moneyFormat")
+	local text
+	if format == "coins" or format == "decimal" then
+		text = ShortValue(copper)
+	else
+		text = Setting("valueShort") and ShortMoney(copper) or Money(copper)
+	end
 	return text, auction
 end
 
@@ -554,5 +603,6 @@ end
 
 -- For Window.lua.
 ns.Setting, ns.Money, ns.ShortMoney, ns.Value, ns.ItemValue = Setting, Money, ShortMoney, Value, ItemValue
+ns.ShortValue, ns.FullValue, ns.DecimalMoney = ShortValue, FullValue, DecimalMoney
 ns.QualityColor, ns.ValueText, ns.ShowItemTooltip = QualityColor, ValueText, ShowItemTooltip
 ns.PORTRAIT_ICONS, ns.Freeze, ns.Folded, ns.SetScope = PORTRAIT_ICONS, Freeze, Folded, SetScope

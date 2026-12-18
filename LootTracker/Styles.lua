@@ -261,9 +261,12 @@ end
 
 -- The window ---------------------------------------------------------------------------
 
+-- Its place: the full window's top left corner (a window minimized toward
+-- the bottom sits lower by minimizedShift: added back).
 local function SavePlace(frame)
 	if frame:GetLeft() then
-		API.Set("positions", "lootTracker", { "TOPLEFT", "BOTTOMLEFT", math.floor(frame:GetLeft() + 0.5), math.floor(frame:GetTop() + 0.5) })
+		local top = frame:GetTop() + (frame.minimizedShift or 0)
+		API.Set("positions", "lootTracker", { "TOPLEFT", "BOTTOMLEFT", math.floor(frame:GetLeft() + 0.5), math.floor(top + 0.5) })
 	end
 end
 
@@ -275,6 +278,20 @@ local function Place(frame)
 	else
 		frame:SetPoint("RIGHT", UIParent, "RIGHT", -60, 0)
 	end
+end
+
+-- A minimized window, height tall: its header where Minimize Toward says, at
+-- the top of where the full window was or at its bottom. Call it after the
+-- window is placed at its full size.
+function ns.MinimizedPlace(frame, height)
+	local full = frame:GetHeight()
+	local left, top = frame:GetLeft(), frame:GetTop()
+	if Setting("minimizeTo") == "bottom" and left and top and full and full > height then
+		frame:ClearAllPoints()
+		frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top - full + height)
+		frame.minimizedShift = full - height
+	end
+	frame:SetHeight(height)
 end
 
 -- A style's frame: hidden, movable, resizable, with frame.scroll (its
@@ -410,6 +427,7 @@ function ns.ApplyStyles()
 		if frame then
 			if show then
 				frame:SetSize(tonumber(Setting("width")) or 300, tonumber(Setting("height")) or 420)
+				frame.minimizedShift = nil
 				Place(frame)
 				if style.Refresh then
 					style.Refresh(frame)
