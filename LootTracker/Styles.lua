@@ -316,7 +316,12 @@ function ns.NewStyleFrame(key, barWidth)
 	local content = CreateFrame("Frame", nil, scroll)
 	content:SetSize(10, 10)
 	scroll:SetScrollChild(content)
-	local bar = API.NewScrollBar(frame, scroll, barWidth or 6, 40)
+	-- Scrolled half its margin past what was drawn: drawn again (InView).
+	local bar = API.NewScrollBar(frame, scroll, barWidth or 6, 40, function(value)
+		if not frame.rendering and frame.drawnAt and math.abs(value - frame.drawnAt) >= frame.drawMargin / 2 then
+			ns.RenderStyle()
+		end
+	end)
 	frame.scroll, frame.content, frame.bar = scroll, content, bar
 	scroll:SetScript("OnSizeChanged", function()
 		ns.RenderStyle()
@@ -386,6 +391,16 @@ end
 
 -- Drawing ----------------------------------------------------------------------------------
 
+-- Only the rows in view are made: a long list (hundreds of sources, thousands
+-- of items) would otherwise make, fill and lay out every row at once, and the
+-- game would stall as the window opens or is expanded. A style's Render still
+-- adds up every row's height (so the list's height, and its scroll bar, are
+-- right), but fills a row only when ns.InView(frame, y, height) says it is
+-- within a screen of what shows; scrolling half that far draws again.
+function ns.InView(frame, y, height)
+	return y + height >= frame.drawTop and y <= frame.drawBottom
+end
+
 local function Render()
 	local style = styles[ns.CurrentStyle()]
 	local frame = style and style.frame
@@ -409,9 +424,22 @@ local function Render()
 		return
 	end
 	frame.content:SetWidth(width)
+	local view = math.max(1, frame.scroll:GetHeight() or 1)
+	local offset = frame.bar:GetValue() or 0
+	frame.drawMargin = view
+	frame.drawTop, frame.drawBottom = offset - view, offset + 2 * view
+	frame.rendering = true
 	local height = style.Render(frame, ns.Entries(), width) or 0
 	frame.content:SetHeight(math.max(1, height))
 	frame.bar:Update(height)
+	frame.rendering = false
+	frame.drawnAt = offset
+	-- (The list got shorter and the scroll moved up past what was drawn: again.)
+	local now = frame.bar:GetValue() or 0
+	if math.abs(now - offset) >= view / 2 then
+		frame.drawnAt = nil
+		Render()
+	end
 end
 ns.RenderStyle = Render
 

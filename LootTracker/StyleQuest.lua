@@ -209,7 +209,18 @@ local function Render(frame, entries, width)
 	local size = tonumber(Setting("iconSize")) or 24
 	local showValue = Setting("itemValue") ~= "none"
 
+	local function InView(height)
+		return ns.InView(frame, y, height)
+	end
+
+	-- An objective line, if it is in view (else only its room); text and
+	-- value: functions, so a line out of view costs nothing.
 	local function Objective(title, text, color, plain, value)
+		if not InView(LINE) then
+			y = y + LINE
+			return nil
+		end
+		text, value = text(), value and value()
 		lineCount = lineCount + 1
 		local line = lines:Get(lineCount)
 		line:ClearAllPoints()
@@ -223,54 +234,68 @@ local function Render(frame, entries, width)
 		line.value:SetText(value or "")
 		line.plain, line.title = plain, title
 		line:Show()
-		title.block[#title.block + 1] = line
+		if title then
+			title.block[#title.block + 1] = line
+		end
 		y = y + LINE
 		return line
 	end
 
 	for _, entry in ipairs(entries) do
-		titleCount = titleCount + 1
-		local title = titles:Get(titleCount)
-		title.entry, title.block = entry, {}
-		title:ClearAllPoints()
-		title:SetPoint("TOPLEFT", 0, -y)
-		title:SetPoint("RIGHT")
-		ns.StyleFont(title.name, 12)
-		ns.StyleFont(title.value, 10)
-		ns.StyleFont(title.count, 12)
-		title.count:SetText(grouped and (entry.count or 0) > 1 and ("[" .. entry.count .. "]") or "")
-		SetColor(title.count, HEADER)
-		title.name:SetText(entry.name or "?")
-		SetColor(title.name, HEADER)
-		local value = ns.Value(entry)
-		title.value:SetText(value > 0 and ns.ShortValue(value) or "")
-		SetColor(title.value, DIM)
-		title:Show()
+		local title
+		if InView(TITLE) then
+			titleCount = titleCount + 1
+			title = titles:Get(titleCount)
+			title.entry, title.block = entry, {}
+			title:ClearAllPoints()
+			title:SetPoint("TOPLEFT", 0, -y)
+			title:SetPoint("RIGHT")
+			ns.StyleFont(title.name, 12)
+			ns.StyleFont(title.value, 10)
+			ns.StyleFont(title.count, 12)
+			title.count:SetText(grouped and (entry.count or 0) > 1 and ("[" .. entry.count .. "]") or "")
+			SetColor(title.count, HEADER)
+			title.name:SetText(entry.name or "?")
+			SetColor(title.name, HEADER)
+			local value = ns.Value(entry)
+			title.value:SetText(value > 0 and ns.ShortValue(value) or "")
+			SetColor(title.value, DIM)
+			title:Show()
+		end
 		y = y + TITLE
 		if not ns.Folded(entry.key) then
 			if (entry.money or 0) > 0 then
-				local line = Objective(title, "- " .. ns.FullValue(entry.money), NORMAL, true)
-				line.link, line.money = nil, entry.money
+				local line = Objective(title, function()
+					return "- " .. ns.FullValue(entry.money)
+				end, NORMAL, true)
+				if line then
+					line.link, line.money = nil, entry.money
+				end
 			end
 			if iconsView then
 				local perRow = math.max(1, math.floor((width - 16) / (size + 3)))
 				for index, item in ipairs(entry.items) do
-					iconCount = iconCount + 1
-					local button = icons:Get(iconCount)
-					button.link, button.itemCount, button.money = item.link, item.count, nil
 					local col, row = (index - 1) % perRow, math.floor((index - 1) / perRow)
-					button:ClearAllPoints()
-					button:SetPoint("TOPLEFT", 14 + col * (size + 3), -(y + 2 + row * (size + 3)))
-					button:SetSize(size, size)
-					button.icon:SetTexture(item.icon or [[Interface\Icons\INV_Misc_QuestionMark]])
-					button.edge:SetVertexColor(ns.QualityColor(item.quality))
-					ns.StyleFont(button.count, math.max(9, math.floor(size * 0.42)), nil, "outline")
-					button.count:SetText((item.count or 0) > 1 and item.count or "")
-					button:Show()
+					if ns.InView(frame, y + 2 + row * (size + 3), size) then
+						iconCount = iconCount + 1
+						local button = icons:Get(iconCount)
+						button.link, button.itemCount, button.money = item.link, item.count, nil
+						button:ClearAllPoints()
+						button:SetPoint("TOPLEFT", 14 + col * (size + 3), -(y + 2 + row * (size + 3)))
+						button:SetSize(size, size)
+						button.icon:SetTexture(item.icon or [[Interface\Icons\INV_Misc_QuestionMark]])
+						button.edge:SetVertexColor(ns.QualityColor(item.quality))
+						ns.StyleFont(button.count, math.max(9, math.floor(size * 0.42)), nil, "outline")
+						button.count:SetText((item.count or 0) > 1 and item.count or "")
+						button:Show()
+					end
 				end
 				if #entry.items > 0 then
 					y = y + 4 + math.ceil(#entry.items / perRow) * (size + 3)
 				end
+			elseif not InView(#entry.items * LINE) then
+				-- (all its lines out of view: only their room)
+				y = y + #entry.items * LINE
 			else
 				for _, item in ipairs(entry.items) do
 					local plain = (item.quality or 1) <= 1
@@ -279,10 +304,15 @@ local function Render(frame, entries, width)
 						local r, g, b = ns.QualityColor(item.quality)
 						color = { r, g, b }
 					end
-					local itemValue = showValue and ns.ItemValue(item) or 0
-					local line = Objective(title, ("- %d %s"):format(item.count or 1, ns.ItemName(item)), color, plain and (item.quality or 1) == 1,
-						itemValue > 0 and ns.ShortValue(itemValue) or nil)
-					line.link, line.itemCount, line.money = item.link, item.count, nil
+					local line = Objective(title, function()
+						return ("- %d %s"):format(item.count or 1, ns.ItemName(item))
+					end, color, plain and (item.quality or 1) == 1, function()
+						local itemValue = showValue and ns.ItemValue(item) or 0
+						return itemValue > 0 and ns.ShortValue(itemValue) or nil
+					end)
+					if line then
+						line.link, line.itemCount, line.money = item.link, item.count, nil
+					end
 				end
 			end
 		end
@@ -293,7 +323,7 @@ local function Render(frame, entries, width)
 	icons:HideFrom(iconCount + 1)
 	ns.StyleFont(frame.empty, 12)
 	SetColor(frame.empty, NORMAL)
-	frame.empty:SetShown(titleCount == 0)
+	frame.empty:SetShown(#entries == 0)
 	return y
 end
 

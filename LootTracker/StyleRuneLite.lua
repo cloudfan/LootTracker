@@ -255,11 +255,16 @@ local function Render(frame, entries, width)
 		control:Paint()
 	end
 	local grouped = Setting("grouping") ~= "individual"
-	local kills, value = 0, 0
-	for _, entry in ipairs(entries) do
-		kills = kills + (grouped and (entry.count or 0) > 0 and entry.count or 1)
-		value = value + ns.Value(entry)
+	-- (Added up once per list: drawing again as it scrolls reuses them.)
+	if frame.totalsOf ~= entries then
+		local kills, value = 0, 0
+		for _, entry in ipairs(entries) do
+			kills = kills + (grouped and (entry.count or 0) > 0 and entry.count or 1)
+			value = value + ns.Value(entry)
+		end
+		frame.totalsOf, frame.kills, frame.value = entries, kills, value
 	end
+	local kills, value = frame.kills, frame.value
 	local overall = frame.overall
 	ns.StyleFont(overall.count, 12, FONT, "soft")
 	ns.StyleFont(overall.value, 12, FONT, "soft")
@@ -271,10 +276,14 @@ local function Render(frame, entries, width)
 	local iconSize = math.floor(slotHeight * 0.62 + 0.5)
 	local y, boxCount, slotCount = 0, 0, 0
 
+	-- A slot, if it is in view (only rows in view are made: ns.InView).
 	local function Slot(index, top)
+		local col, row = (index - 1) % COLUMNS, math.floor((index - 1) / COLUMNS)
+		if not ns.InView(frame, top + row * (slotHeight + 1), slotHeight) then
+			return nil
+		end
 		slotCount = slotCount + 1
 		local slot = slots:Get(slotCount)
-		local col, row = (index - 1) % COLUMNS, math.floor((index - 1) / COLUMNS)
 		slot:ClearAllPoints()
 		slot:SetPoint("TOPLEFT", col * (slotWidth + 1), -(top + row * (slotHeight + 1)))
 		slot:SetSize(slotWidth, slotHeight)
@@ -286,64 +295,72 @@ local function Render(frame, entries, width)
 	end
 
 	for _, entry in ipairs(entries) do
-		boxCount = boxCount + 1
-		local box = boxes:Get(boxCount)
-		local title = box.title
-		title.entry = entry
-		box:ClearAllPoints()
-		box:SetPoint("TOPLEFT", 0, -y)
-		box:SetPoint("RIGHT")
-		box:SetHeight(TITLE_HEIGHT)
-		ns.StyleFont(title.name, 12, FONT, "soft")
-		ns.StyleFont(title.kills, 12, FONT, "soft")
-		ns.StyleFont(title.value, 12, FONT, "soft")
 		local folded = ns.Folded(entry.key)
-		title.name:SetText(entry.name or "?")
-		title.name:SetTextColor(unpack(folded and LIGHT_GRAY or WHITE))
-		title.kills:SetText(grouped and (entry.count or 0) > 1 and ("x " .. entry.count) or "")
-		title.kills:SetTextColor(unpack(LIGHT_GRAY))
-		local entryValue = ns.Value(entry)
-		title.value:SetText(entryValue > 0 and ns.ShortValue(entryValue) or "")
-		title.value:SetTextColor(unpack(LIGHT_GRAY))
-		-- The name gives way to the value.
-		title.name:SetWidth(0)
-		local room = width - 14 - title.value:GetStringWidth() - title.kills:GetStringWidth() - 12
-		if title.name:GetStringWidth() > room then
-			title.name:SetWidth(math.max(20, room))
+		if ns.InView(frame, y, TITLE_HEIGHT) then
+			boxCount = boxCount + 1
+			local box = boxes:Get(boxCount)
+			local title = box.title
+			title.entry = entry
+			box:ClearAllPoints()
+			box:SetPoint("TOPLEFT", 0, -y)
+			box:SetPoint("RIGHT")
+			box:SetHeight(TITLE_HEIGHT)
+			ns.StyleFont(title.name, 12, FONT, "soft")
+			ns.StyleFont(title.kills, 12, FONT, "soft")
+			ns.StyleFont(title.value, 12, FONT, "soft")
+			title.name:SetText(entry.name or "?")
+			title.name:SetTextColor(unpack(folded and LIGHT_GRAY or WHITE))
+			title.kills:SetText(grouped and (entry.count or 0) > 1 and ("x " .. entry.count) or "")
+			title.kills:SetTextColor(unpack(LIGHT_GRAY))
+			local entryValue = ns.Value(entry)
+			title.value:SetText(entryValue > 0 and ns.ShortValue(entryValue) or "")
+			title.value:SetTextColor(unpack(LIGHT_GRAY))
+			-- The name gives way to the value.
+			title.name:SetWidth(0)
+			local room = width - 14 - title.value:GetStringWidth() - title.kills:GetStringWidth() - 12
+			if title.name:GetStringWidth() > room then
+				title.name:SetWidth(math.max(20, room))
+			end
+			box:Show()
 		end
-		box:Show()
 		y = y + TITLE_HEIGHT
 		if not folded then
 			local top, index = y + 1, 0
 			if (entry.money or 0) > 0 then
 				index = index + 1
 				local slot = Slot(index, top)
-				slot.icon:SetTexture([[Interface\Icons\INV_Misc_Coin_01]])
-				slot.icon:Show()
-				slot.money = entry.money
-				slot.count:SetText(ns.ShortValue(entry.money))
-				slot.count:SetTextColor(1, 1, 0)
+				if slot then
+					slot.icon:SetTexture([[Interface\Icons\INV_Misc_Coin_01]])
+					slot.icon:Show()
+					slot.money = entry.money
+					slot.count:SetText(ns.ShortValue(entry.money))
+					slot.count:SetTextColor(1, 1, 0)
+				end
 			end
 			for _, item in ipairs(entry.items) do
 				index = index + 1
 				local slot = Slot(index, top)
-				slot.link, slot.itemCount = item.link, item.count
-				slot.icon:SetTexture(item.icon or [[Interface\Icons\INV_Misc_QuestionMark]])
-				slot.icon:Show()
-				if (item.count or 0) > 1 then
-					local text, r, g, b = Stack(item.count)
-					slot.count:SetText(text)
-					slot.count:SetTextColor(r, g, b)
-				else
-					slot.count:SetText("")
+				if slot then
+					slot.link, slot.itemCount = item.link, item.count
+					slot.icon:SetTexture(item.icon or [[Interface\Icons\INV_Misc_QuestionMark]])
+					slot.icon:Show()
+					if (item.count or 0) > 1 then
+						local text, r, g, b = Stack(item.count)
+						slot.count:SetText(text)
+						slot.count:SetTextColor(r, g, b)
+					else
+						slot.count:SetText("")
+					end
 				end
 			end
 			-- The last row filled out with empty slots.
 			local rows = math.ceil(index / COLUMNS)
 			for i = index + 1, rows * COLUMNS do
 				local slot = Slot(i, top)
-				slot.icon:Hide()
-				slot.count:SetText("")
+				if slot then
+					slot.icon:Hide()
+					slot.count:SetText("")
+				end
 			end
 			if rows > 0 then
 				y = top + rows * (slotHeight + 1) - 1
@@ -355,7 +372,7 @@ local function Render(frame, entries, width)
 	slots:HideFrom(slotCount + 1)
 	ns.StyleFont(frame.empty, 12, FONT, "soft")
 	frame.empty:SetTextColor(unpack(LIGHT_GRAY))
-	frame.empty:SetShown(boxCount == 0)
+	frame.empty:SetShown(#entries == 0)
 	return y
 end
 

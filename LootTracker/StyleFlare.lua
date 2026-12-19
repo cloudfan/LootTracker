@@ -455,76 +455,86 @@ local function Render(frame, entries, width)
 	local withIcons = Setting("listIcons") and true or false
 	local size = tonumber(Setting("iconSize")) or 24
 	local showValue = Setting("itemValue") ~= "none"
+	-- Only rows in view are made (ns.InView); the others only take their room.
 	for _, entry in ipairs(entries) do
-		headCount = headCount + 1
-		local row = heads:Get(headCount)
-		row.entry = entry
-		row:ClearAllPoints()
-		row:SetPoint("TOPLEFT", 0, -y)
-		row:SetPoint("RIGHT")
-		row.portrait.icon:SetTexture(SourceIcon(entry))
-		ns.StyleFont(row.name, 12)
-		ns.StyleFont(row.value, 11)
-		ns.StyleFont(row.count, 12)
-		row.count:SetText(grouped and (entry.count or 0) > 1 and ("[" .. entry.count .. "]") or "")
-		Color(row.count, ACCENT)
-		row.name:SetText(entry.name or "?")
-		Color(row.name, SECTION)
-		local value = ns.Value(entry)
-		row.value:SetText(value > 0 and ns.ShortValue(value) or "")
-		Color(row.value, GOLD)
-		row:Show()
+		if ns.InView(frame, y, HEAD) then
+			headCount = headCount + 1
+			local row = heads:Get(headCount)
+			row.entry = entry
+			row:ClearAllPoints()
+			row:SetPoint("TOPLEFT", 0, -y)
+			row:SetPoint("RIGHT")
+			row.portrait.icon:SetTexture(SourceIcon(entry))
+			ns.StyleFont(row.name, 12)
+			ns.StyleFont(row.value, 11)
+			ns.StyleFont(row.count, 12)
+			row.count:SetText(grouped and (entry.count or 0) > 1 and ("[" .. entry.count .. "]") or "")
+			Color(row.count, ACCENT)
+			row.name:SetText(entry.name or "?")
+			Color(row.name, SECTION)
+			local value = ns.Value(entry)
+			row.value:SetText(value > 0 and ns.ShortValue(value) or "")
+			Color(row.value, GOLD)
+			row:Show()
+		end
 		y = y + HEAD + 2
 		if not ns.Folded(entry.key) then
 			if iconsView then
 				local perRow = math.max(1, math.floor((width - 16) / (size + 4)))
 				for index, item in ipairs(entry.items) do
-					iconCount = iconCount + 1
-					local button = icons:Get(iconCount)
-					button.link, button.itemCount, button.money = item.link, item.count, nil
 					local col, line = (index - 1) % perRow, math.floor((index - 1) / perRow)
-					button:ClearAllPoints()
-					button:SetPoint("TOPLEFT", 12 + col * (size + 4), -(y + line * (size + 4)))
-					button:SetSize(size, size)
-					button.icon:SetTexture(item.icon or [[Interface\Icons\INV_Misc_QuestionMark]])
-					ns.StyleFont(button.count, math.max(9, math.floor(size * 0.4)), nil, "outline")
-					button.count:SetText((item.count or 0) > 1 and item.count or "")
-					local text, auction
-					if Setting("iconValue") and showValue then
-						text, auction = ns.ValueText(item.link, item.count, false)
+					if ns.InView(frame, y + line * (size + 4), size) then
+						iconCount = iconCount + 1
+						local button = icons:Get(iconCount)
+						button.link, button.itemCount, button.money = item.link, item.count, nil
+						button:ClearAllPoints()
+						button:SetPoint("TOPLEFT", 12 + col * (size + 4), -(y + line * (size + 4)))
+						button:SetSize(size, size)
+						button.icon:SetTexture(item.icon or [[Interface\Icons\INV_Misc_QuestionMark]])
+						ns.StyleFont(button.count, math.max(9, math.floor(size * 0.4)), nil, "outline")
+						button.count:SetText((item.count or 0) > 1 and item.count or "")
+						local text, auction
+						if Setting("iconValue") and showValue then
+							text, auction = ns.ValueText(item.link, item.count, false)
+						end
+						if text then
+							ns.StyleFont(button.value, math.max(8, math.floor(size * 0.32)), nil, "outline")
+							button.value:SetText(text)
+							Color(button.value, auction and GOLD or DIM)
+						end
+						button.value:SetShown(text and true or false)
+						button:Show()
 					end
-					if text then
-						ns.StyleFont(button.value, math.max(8, math.floor(size * 0.32)), nil, "outline")
-						button.value:SetText(text)
-						Color(button.value, auction and GOLD or DIM)
-					end
-					button.value:SetShown(text and true or false)
-					button:Show()
 				end
 				if #entry.items > 0 then
 					y = y + math.ceil(#entry.items / perRow) * (size + 4)
 				end
+			elseif not ns.InView(frame, y, #entry.items * ROW) then
+				-- (all its lines out of view: only their room)
+				y = y + #entry.items * ROW
 			else
 				for _, item in ipairs(entry.items) do
-					lineCount = lineCount + 1
-					local line = lines:Get(lineCount)
-					line.link, line.itemCount, line.money = item.link, item.count, nil
-					line:ClearAllPoints()
-					line:SetPoint("TOPLEFT", 0, -y)
-					line:SetPoint("RIGHT")
-					line.icon:SetTexture(item.icon or [[Interface\Icons\INV_Misc_QuestionMark]])
-					line.edge:SetShown(withIcons)
-					line.icon:SetShown(withIcons)
-					line.name:SetPoint("LEFT", line, "LEFT", withIcons and ROW + 17 or 16, 0)
-					ns.StyleFont(line.name, 11)
-					ns.StyleFont(line.value, 10)
-					local r, g, b = ns.QualityColor(item.quality)
-					line.name:SetText(ns.ItemName(item) .. ((item.count or 0) > 1 and (Hex(DIM) .. "  x" .. item.count .. "|r") or ""))
-					line.name:SetTextColor(r or 1, g or 1, b or 1)
-					local itemValue = showValue and ns.ItemValue(item) or 0
-					line.value:SetText(itemValue > 0 and ns.ShortValue(itemValue) or "")
-					Color(line.value, DIM)
-					line:Show()
+					if ns.InView(frame, y, ROW) then
+						lineCount = lineCount + 1
+						local line = lines:Get(lineCount)
+						line.link, line.itemCount, line.money = item.link, item.count, nil
+						line:ClearAllPoints()
+						line:SetPoint("TOPLEFT", 0, -y)
+						line:SetPoint("RIGHT")
+						line.icon:SetTexture(item.icon or [[Interface\Icons\INV_Misc_QuestionMark]])
+						line.edge:SetShown(withIcons)
+						line.icon:SetShown(withIcons)
+						line.name:SetPoint("LEFT", line, "LEFT", withIcons and ROW + 17 or 16, 0)
+						ns.StyleFont(line.name, 11)
+						ns.StyleFont(line.value, 10)
+						local r, g, b = ns.QualityColor(item.quality)
+						line.name:SetText(ns.ItemName(item) .. ((item.count or 0) > 1 and (Hex(DIM) .. "  x" .. item.count .. "|r") or ""))
+						line.name:SetTextColor(r or 1, g or 1, b or 1)
+						local itemValue = showValue and ns.ItemValue(item) or 0
+						line.value:SetText(itemValue > 0 and ns.ShortValue(itemValue) or "")
+						Color(line.value, DIM)
+						line:Show()
+					end
 					y = y + ROW
 				end
 			end
@@ -536,7 +546,7 @@ local function Render(frame, entries, width)
 	icons:HideFrom(iconCount + 1)
 	ns.StyleFont(frame.empty, 12)
 	Color(frame.empty, DIM)
-	frame.empty:SetShown(headCount == 0)
+	frame.empty:SetShown(#entries == 0)
 	return y
 end
 

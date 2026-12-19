@@ -142,8 +142,9 @@ local function InScope(db, event)
 	return true
 end
 
--- The entries to show, newest first.
-function ns.Entries()
+-- The entries to show, newest first (BuildEntries; ns.Entries keeps them,
+-- below).
+local function BuildEntries()
 	local db = ns.db
 	local entries = {}
 	if not db then
@@ -187,6 +188,30 @@ function ns.Entries()
 	SortView(entries)
 	return entries
 end
+
+-- The entries, kept until something they are made of changes: the loot
+-- (LootTrackerChanged: every loot, a learned name, a new session or
+-- instance run, a deletion, a reset, a browsed price), a scan
+-- (LootTrackerScan) or a setting (SettingChanged). Building them reads
+-- every record and sorts them; a window drawing them (and its header
+-- counting them) asks many times in a row. Read only: callers never change them.
+local cached
+function ns.Entries()
+	if not ns.db then
+		return BuildEntries() -- (not loaded yet: nothing to keep)
+	end
+	if not cached then
+		cached = BuildEntries()
+	end
+	return cached
+end
+
+local function Forget()
+	cached = nil
+end
+API.Listen("LootTrackerChanged", Forget)
+API.Listen("LootTrackerScan", Forget)
+API.Listen("SettingChanged", Forget)
 
 -- Deleting an entry (its X): grouped, every record and event it is made of,
 -- in every scope; per loot, that one loot, taken out of the totals too.

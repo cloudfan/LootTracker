@@ -218,9 +218,12 @@ end
 
 local totals = { money = 0, value = 0, items = 0, dirty = true }
 
+-- (Added up again when the entries are new, ns.Entries keeping them until
+-- something changes: drawing again as the list scrolls reuses them.)
 function ns.Totals()
-	if totals.dirty then
-		totals.dirty = false
+	local entries = ns.Entries()
+	if totals.dirty or totals.of ~= entries then
+		totals.dirty, totals.of = false, entries
 		totals.money, totals.value, totals.items = 0, 0, 0
 		for _, entry in ipairs(ns.Entries()) do
 			totals.money = totals.money + (entry.money or 0)
@@ -235,84 +238,109 @@ end
 
 -- Drawing ------------------------------------------------------------------------------
 
+-- Only the rows in view are made (and filled): a long list would otherwise
+-- make every row at once and stall the game as the window opens. Every row
+-- still takes its room, so the list's height and its scroll bar are right;
+-- one filled is within a screen of what shows, and scrolling half that far
+-- draws again (the scroll frame's OnVerticalScroll, below).
+local drawTop, drawBottom, drawnAt, drawMargin = 0, 0, nil, 0
+local drawing = false
+
+local function InView(y, height)
+	return y + height >= drawTop and y <= drawBottom
+end
+
 Render = function()
-	totals.dirty = true
 	if not (frame and frame:IsShown()) then
 		return
 	end
 	local width = scroll:GetWidth()
 	content:SetWidth(width)
+	local view = math.max(1, scroll:GetHeight() or 1)
+	local offset = scroll:GetVerticalScroll() or 0
+	drawMargin, drawTop, drawBottom = view, offset - view, offset + 2 * view
+	drawing = true
+	local entries = ns.Entries()
 	local y, headCount, lineCount, iconCount = 0, 0, 0, 0
 	local grouped = Setting("grouping") ~= "individual"
 	local iconsView = Setting("view") == "icons"
 	local withIcons = Setting("listIcons") and true or false
 	local size = tonumber(Setting("iconSize")) or 28
-	for _, entry in ipairs(ns.Entries()) do
-		headCount = headCount + 1
-		local row = Head(headCount)
-		row.entry = entry
-		row:ClearAllPoints()
-		row:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
-		row:SetPoint("RIGHT", content, "RIGHT", 0, 0)
-		row.name:SetText(entry.name or "?")
-		row.count:SetText((grouped and (entry.count or 0) > 1) and ("x" .. entry.count) or "")
-		row.value:SetText(ns.ShortValue(ns.Value(entry)))
-		Portrait(row, entry)
-		row:Show()
+	for _, entry in ipairs(entries) do
+		if InView(y, HEAD) then
+			headCount = headCount + 1
+			local row = Head(headCount)
+			row.entry = entry
+			row:ClearAllPoints()
+			row:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
+			row:SetPoint("RIGHT", content, "RIGHT", 0, 0)
+			row.name:SetText(entry.name or "?")
+			row.count:SetText((grouped and (entry.count or 0) > 1) and ("x" .. entry.count) or "")
+			row.value:SetText(ns.ShortValue(ns.Value(entry)))
+			Portrait(row, entry)
+			row:Show()
+			Font(row.name, 12)
+			Font(row.value, 11)
+			Font(row.count, 11)
+			row.count:SetTextColor(0.7, 0.7, 0.7)
+		end
 		y = y + HEAD + 2
-		Font(row.name, 12)
-		Font(row.value, 11)
-		Font(row.count, 11)
-		row.count:SetTextColor(0.7, 0.7, 0.7)
 		if not ns.Folded(entry.key) then
-			if not iconsView then
+			if not iconsView and not InView(y, #entry.items * ROW) then
+				-- (all its lines out of view: only their room)
+				y = y + #entry.items * ROW
+			elseif not iconsView then
 				for _, item in ipairs(entry.items) do
-					lineCount = lineCount + 1
-					local line = Line(lineCount)
-					line.link = item.link
-					line.itemCount = item.count
-					line:ClearAllPoints()
-					line:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
-					line:SetPoint("RIGHT", content, "RIGHT", 0, 0)
-					line.icon:SetTexture(item.icon or [[Interface\Icons\INV_Misc_QuestionMark]])
-					line.icon:SetShown(withIcons)
-					line.name:SetPoint("LEFT", line, "LEFT", withIcons and ROW + 17 or 14, 0)
-					Font(line.name, 11)
-					Font(line.value, 10)
-					local r, g, b = ns.QualityColor(item.quality)
-					line.name:SetText((item.name or (item.link and item.link:match("%[(.-)%]")) or "?") .. ((item.count or 0) > 1 and ("  x" .. item.count) or ""))
-					line.name:SetTextColor(r or 1, g or 1, b or 1)
-					local value = ns.ItemValue(item)
-					line.value:SetText(Setting("itemValue") ~= "none" and value > 0 and ns.ShortValue(value) or "")
-					line:Show()
+					if InView(y, ROW) then
+						lineCount = lineCount + 1
+						local line = Line(lineCount)
+						line.link = item.link
+						line.itemCount = item.count
+						line:ClearAllPoints()
+						line:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
+						line:SetPoint("RIGHT", content, "RIGHT", 0, 0)
+						line.icon:SetTexture(item.icon or [[Interface\Icons\INV_Misc_QuestionMark]])
+						line.icon:SetShown(withIcons)
+						line.name:SetPoint("LEFT", line, "LEFT", withIcons and ROW + 17 or 14, 0)
+						Font(line.name, 11)
+						Font(line.value, 10)
+						local r, g, b = ns.QualityColor(item.quality)
+						line.name:SetText((item.name or (item.link and item.link:match("%[(.-)%]")) or "?") .. ((item.count or 0) > 1 and ("  x" .. item.count) or ""))
+						line.name:SetTextColor(r or 1, g or 1, b or 1)
+						local value = ns.ItemValue(item)
+						line.value:SetText(Setting("itemValue") ~= "none" and value > 0 and ns.ShortValue(value) or "")
+						line:Show()
+					end
 					y = y + ROW
 				end
 			else
 				local perRow = math.max(1, math.floor((width - 8) / (size + 3)))
 				for index, item in ipairs(entry.items) do
-					iconCount = iconCount + 1
-					local button = Icon(iconCount)
-					button.link, button.itemCount = item.link, item.count
 					local col, line = (index - 1) % perRow, math.floor((index - 1) / perRow)
-					button:ClearAllPoints()
-					button:SetPoint("TOPLEFT", content, "TOPLEFT", 8 + col * (size + 3), -(y + line * (size + 3)))
-					button:SetSize(size, size)
-					button.icon:SetTexture(item.icon or [[Interface\Icons\INV_Misc_QuestionMark]])
-					button.edge:SetVertexColor(ns.QualityColor(item.quality))
-					Font(button.count, math.max(9, math.floor(size * 0.4)))
-					button.count:SetTextColor(1, 1, 1)
-					button.count:SetText((item.count or 0) > 1 and item.count or "")
-					local text, auction
-					if Setting("iconValue") and Setting("itemValue") ~= "none" then
-						text, auction = ns.ValueText(item.link, item.count, false)
+					if InView(y + line * (size + 3), size) then
+						iconCount = iconCount + 1
+						local button = Icon(iconCount)
+						button.link, button.itemCount = item.link, item.count
+						button:ClearAllPoints()
+						button:SetPoint("TOPLEFT", content, "TOPLEFT", 8 + col * (size + 3), -(y + line * (size + 3)))
+						button:SetSize(size, size)
+						button.icon:SetTexture(item.icon or [[Interface\Icons\INV_Misc_QuestionMark]])
+						button.edge:SetVertexColor(ns.QualityColor(item.quality))
+						Font(button.count, math.max(9, math.floor(size * 0.4)))
+						button.count:SetTextColor(1, 1, 1)
+						button.count:SetText((item.count or 0) > 1 and item.count or "")
+						local text, auction
+						if Setting("iconValue") and Setting("itemValue") ~= "none" then
+							text, auction = ns.ValueText(item.link, item.count, false)
+						end
+						if text then
+							Font(button.value, math.max(8, math.floor(size * 0.32)))
+							button.value:SetText(text)
+							button.value:SetTextColor(auction and 1 or 0.6, auction and 0.82 or 0.6, auction and 0 or 0.6)
+						end
+						button.value:SetShown(text and true or false)
+						button:Show()
 					end
-					if text then
-						Font(button.value, math.max(8, math.floor(size * 0.32)))
-						button.value:SetText(text)
-						button.value:SetTextColor(auction and 1 or 0.6, auction and 0.82 or 0.6, auction and 0 or 0.6)
-					end
-					button.value:SetShown(text and true or false)
-					button:Show()
 				end
 				if #entry.items > 0 then
 					y = y + math.ceil(#entry.items / perRow) * (size + 3)
@@ -333,7 +361,7 @@ Render = function()
 	Font(frame.total, 11)
 	content:SetHeight(math.max(1, y))
 	local sum = ns.Totals()
-	frame.total:SetText(headCount == 0 and "Nothing tracked yet." or ("Total: " .. ns.FullValue(sum.value)))
+	frame.total:SetText(#entries == 0 and "Nothing tracked yet." or ("Total: " .. ns.FullValue(sum.value)))
 	local scope = Setting("scope")
 	local title = "Loot Tracker" .. (scope == "session" and ": Session" or scope == "instance" and ": Instance" or "")
 	if frame.SetTitle then
@@ -341,7 +369,21 @@ Render = function()
 	elseif frame.TitleText then
 		frame.TitleText:SetText(title)
 	end
+	drawing = false
+	drawnAt = offset
 	ClipModels()
+	-- (The list got shorter and the scroll moved up past what was drawn: again.)
+	local now = scroll:GetVerticalScroll() or 0
+	if math.abs(now - offset) >= view / 2 then
+		Render()
+	end
+end
+
+-- Scrolled half its margin past what was drawn: drawn again.
+local function Scrolled()
+	if not drawing and drawnAt and math.abs((scroll:GetVerticalScroll() or 0) - drawnAt) >= drawMargin / 2 then
+		Render()
+	end
 end
 
 -- The window ---------------------------------------------------------------------------
@@ -589,6 +631,7 @@ local function Build()
 	content = CreateFrame("Frame", nil, scroll)
 	content:SetSize(10, 10)
 	scroll:SetScrollChild(content)
+	scroll:HookScript("OnVerticalScroll", Scrolled)
 	scroll:HookScript("OnVerticalScroll", ClipModels)
 	scroll:HookScript("OnSizeChanged", function()
 		Render()
