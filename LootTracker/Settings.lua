@@ -2,8 +2,21 @@ local addonName, ns = ...
 local API = ns.API
 
 -- Loot Tracker's settings, in Blizzard's Options > AddOns (a canvas panel:
--- Settings.RegisterCanvasLayoutCategory, or the older Interface Options),
--- with simple controls of our own so they work on any client. /lt opens it.
+-- Settings.RegisterCanvasLayoutCategory, or the older Interface Options). /lt
+-- opens it.
+--
+-- Laid out as Blizzard's own settings: a row per setting, its label on the
+-- left and its control in the row's right half, the row lit while pointed at
+-- (its tooltip then), sections under a title and a thin line. The controls
+-- are Blizzard's settings controls where the client has them, as FlareUI
+-- uses them on WoW Forever: the dropdown (WowStyle1DropdownTemplate), the
+-- slider with its steppers (MinimalSliderWithSteppersTemplate) and the
+-- checkbox's art (checkbox-minimal, checkmark-minimal); without them,
+-- plainer controls of our own.
+--
+-- In the controller's Gamepad UI a Blizzard dropdown would open Blizzard's
+-- menu from our code, which the game then blocks (see API.Menu): a catcher
+-- over each dropdown opens our own list instead, as FlareUI's PadNav does.
 
 local S = "lootTracker"
 
@@ -20,14 +33,18 @@ local function Items(list)
 	end
 end
 
-local function MediaItems(kind, globalLabel)
+local function MediaItems(kind, defaultLabel)
 	return function()
-		local items = { { value = "global", label = globalLabel } }
+		local items = { { value = "global", label = defaultLabel } }
 		for _, name in ipairs(API.MediaList(kind)) do
 			items[#items + 1] = { value = name, label = name }
 		end
 		return items
 	end
+end
+
+local function HasAtlas(name)
+	return C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(name) and true or false
 end
 
 -- The panel, a scroll frame in it --------------------------------------------------
@@ -40,239 +57,362 @@ local scroll = CreateFrame("ScrollFrame", nil, panel)
 scroll:SetPoint("TOPLEFT", 8, -8)
 scroll:SetPoint("BOTTOMRIGHT", -26, 8)
 local content = CreateFrame("Frame", nil, scroll)
-content:SetSize(560, 1)
+content:SetSize(600, 1)
 scroll:SetScrollChild(content)
 local bar = API.NewScrollBar(panel, scroll, 10, 40)
 bar:SetPoint("TOPRIGHT", -8, -8)
 bar:SetPoint("BOTTOMRIGHT", -8, 8)
 
 local refreshers = {}
-local y, rowHeight = 0, 0
-local COLUMN = 280
+local y = 0
 
-local function Advance(height)
-	y = y + height
-end
-local function Slot(col, height)
-	rowHeight = math.max(rowHeight, height)
-	return col == 2 and COLUMN or 8
-end
-local function EndRow()
-	Advance(rowHeight + 6)
-	rowHeight = 0
-end
+-- Rows: the label from LABEL_X, the control from the row's middle.
+local LABEL_X, ROW_H, CONTROL_W = 24, 30, 220
+local WHITE, GRAY = { 1, 1, 1 }, { 0.5, 0.5, 0.5 }
 
-local function Header(text, big)
-	Advance(y > 0 and 14 or 0)
-	local fs = content:CreateFontString(nil, "OVERLAY", big and "GameFontNormalHuge" or "GameFontNormalLarge")
-	fs:SetPoint("TOPLEFT", 8, -y)
-	fs:SetText(text)
-	Advance(fs:GetStringHeight() + 8)
-end
-
-local function Note(text)
-	local fs = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	fs:SetPoint("TOPLEFT", 8, -y)
-	fs:SetWidth(540)
-	fs:SetJustifyH("LEFT")
-	fs:SetText(text)
-	Advance(fs:GetStringHeight() + 8)
-end
-
-local function Tooltip(frame, title, text)
-	if not text then
-		return
-	end
-	frame:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		GameTooltip:SetText(title, 1, 0.82, 0)
+local function Tooltip(owner, title, text)
+	GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+	GameTooltip:SetText(title, 1, 0.82, 0)
+	if text then
 		GameTooltip:AddLine(text, 1, 1, 1, true)
-		GameTooltip:Show()
-	end)
-	frame:SetScript("OnLeave", GameTooltip_Hide)
+	end
+	GameTooltip:Show()
 end
 
--- disabled(): greys the control out while true.
-local function Enable(frame, disabled, labels)
+-- A row: its label, its light while pointed at, its tooltip.
+local function Row(label, tooltip)
+	local row = CreateFrame("Frame", nil, content)
+	row:SetPoint("TOPLEFT", 0, -y)
+	row:SetPoint("RIGHT", content, "RIGHT", 0, 0)
+	row:SetHeight(ROW_H)
+	row:EnableMouse(true)
+	row.light = row:CreateTexture(nil, "BACKGROUND")
+	row.light:SetPoint("TOPLEFT", LABEL_X - 8, 0)
+	row.light:SetPoint("BOTTOMRIGHT", -8, 0)
+	row.light:SetColorTexture(1, 1, 1, 0.05)
+	row.light:Hide()
+	row.label = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	row.label:SetPoint("LEFT", LABEL_X, 0)
+	row.label:SetPoint("RIGHT", row, "CENTER", -12, 0)
+	row.label:SetJustifyH("LEFT")
+	row.label:SetWordWrap(false)
+	row.label:SetText(label)
+	row.title, row.tip = label, tooltip
+	row:SetScript("OnEnter", function(self)
+		self.light:Show()
+		if self.tip then
+			Tooltip(self, self.title, self.tip)
+		end
+	end)
+	row:SetScript("OnLeave", function(self)
+		self.light:Hide()
+		GameTooltip:Hide()
+	end)
+	y = y + ROW_H
+	return row
+end
+
+-- A control lights its row and shows its tooltip too.
+local function Forward(control, row)
+	control:HookScript("OnEnter", function()
+		row:GetScript("OnEnter")(row)
+	end)
+	control:HookScript("OnLeave", function()
+		row:GetScript("OnLeave")(row)
+	end)
+end
+
+-- disabled(): the row grayed out and its control off while true.
+local function Enable(row, control, disabled)
 	if not disabled then
 		return
 	end
 	refreshers[#refreshers + 1] = function()
 		local off = disabled() and true or false
-		if frame.SetEnabled then
-			frame:SetEnabled(not off)
+		if control.SetEnabled then
+			control:SetEnabled(not off)
 		end
-		frame:SetAlpha(off and 0.5 or 1)
-		for _, label in ipairs(labels or {}) do
-			label:SetAlpha(off and 0.5 or 1)
+		if control.catcher then
+			control.catcher:SetShown(not off)
 		end
+		local c = off and GRAY or WHITE
+		row.label:SetTextColor(c[1], c[2], c[3])
 	end
 end
 
-local function Checkbox(col, label, key, tooltip, disabled, getter, setter)
-	local x = Slot(col, 26)
-	local check = CreateFrame("CheckButton", nil, content, "UICheckButtonTemplate")
-	check:SetSize(26, 26)
-	check:SetPoint("TOPLEFT", x, -y)
-	local text = check.Text or check.text
-	if not text then
-		text = check:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-		text:SetPoint("LEFT", check, "RIGHT", 2, 0)
+-- Sections ----------------------------------------------------------------------------------
+
+local notes = {}
+
+local function Note(text, font, gap)
+	local fs = content:CreateFontString(nil, "OVERLAY", font or "GameFontHighlightSmall")
+	fs:SetPoint("TOPLEFT", LABEL_X - 8, -y)
+	fs:SetJustifyH("LEFT")
+	fs:SetText(text)
+	notes[#notes + 1] = fs
+	fs:SetWidth(560)
+	y = y + fs:GetStringHeight() + (gap or 6)
+	return fs
+end
+
+-- The page's title, its version beside it, what it is under them.
+local function Title(text, about)
+	local title = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightHuge")
+	title:SetPoint("TOPLEFT", LABEL_X - 8, -(y + 6))
+	title:SetText(text)
+	local version = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addonName, "Version")
+		or GetAddOnMetadata and GetAddOnMetadata(addonName, "Version")
+	if version then
+		local v = content:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+		v:SetPoint("BOTTOMLEFT", title, "BOTTOMRIGHT", 8, 2)
+		v:SetText("v" .. version)
 	end
-	text:SetText(label)
-	check:SetScript("OnClick", function(self)
-		local on = self:GetChecked() and true or false
-		if setter then
-			setter(on)
-		else
-			Set(key, on)
+	y = y + 6 + title:GetStringHeight() + 8
+	for _, line in ipairs(about) do
+		Note(line, line == about[1] and "GameFontHighlight" or "GameFontDisableSmall", 4)
+	end
+	y = y + 4
+end
+
+-- A section: its title and a thin line under it.
+local function Header(text)
+	y = y + 18
+	local fs = content:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	fs:SetPoint("TOPLEFT", LABEL_X - 8, -y)
+	fs:SetText(text)
+	y = y + fs:GetStringHeight() + 6
+	local line = content:CreateTexture(nil, "ARTWORK")
+	line:SetPoint("TOPLEFT", LABEL_X - 8, -y)
+	line:SetPoint("RIGHT", content, "RIGHT", -8, 0)
+	line:SetHeight(1)
+	line:SetColorTexture(1, 1, 1, 0.15)
+	y = y + 6
+end
+
+-- Controls --------------------------------------------------------------------------------
+
+-- Blizzard's settings checkbox (its art; the template's mixin wants
+-- Blizzard's setting data), else the classic checkbox.
+local function NewCheckbox(parent)
+	if HasAtlas("checkbox-minimal") and HasAtlas("checkmark-minimal") then
+		local box = CreateFrame("CheckButton", nil, parent)
+		box:SetSize(30, 29)
+		box:SetNormalAtlas("checkbox-minimal")
+		box:SetPushedAtlas("checkbox-minimal")
+		local light = box:CreateTexture(nil, "HIGHLIGHT")
+		light:SetAtlas("checkbox-minimal")
+		light:SetAllPoints()
+		light:SetBlendMode("ADD")
+		light:SetAlpha(0.35)
+		local tick = box:CreateTexture(nil, "ARTWORK")
+		tick:SetAtlas("checkmark-minimal", true)
+		tick:SetPoint("CENTER")
+		box:SetCheckedTexture(tick)
+		if HasAtlas("checkmark-minimal-disabled") then
+			local gray = box:CreateTexture(nil, "ARTWORK")
+			gray:SetAtlas("checkmark-minimal-disabled", true)
+			gray:SetPoint("CENTER")
+			box:SetDisabledCheckedTexture(gray)
+		end
+		box:SetMotionScriptsWhileDisabled(true)
+		box:SetScript("OnDisable", function(self)
+			self:SetAlpha(0.45)
+		end)
+		box:SetScript("OnEnable", function(self)
+			self:SetAlpha(1)
+		end)
+		return box
+	end
+	local box = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
+	box:SetSize(26, 26)
+	return box
+end
+
+local function Checkbox(label, key, tooltip, disabled)
+	local row = Row(label, tooltip)
+	local box = NewCheckbox(row)
+	box:SetPoint("LEFT", row, "CENTER", -4, 0)
+	box:SetScript("OnClick", function(self)
+		Set(key, self:GetChecked() and true or false)
+	end)
+	Forward(box, row)
+	-- A click on the row's label ticks it too.
+	row:SetScript("OnMouseUp", function(_, button)
+		if button == "LeftButton" and box:IsEnabled() then
+			box:Click()
 		end
 	end)
-	Tooltip(check, label, tooltip)
 	refreshers[#refreshers + 1] = function()
-		check:SetChecked((getter and getter() or (not getter and Get(key))) and true or false)
+		box:SetChecked(Get(key) and true or false)
 	end
-	Enable(check, disabled, { text })
+	Enable(row, box, disabled)
+	return row
 end
 
-local function Dropdown(col, label, key, items, tooltip, disabled)
-	local x = Slot(col, 44)
-	local caption = content:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-	caption:SetPoint("TOPLEFT", x + 2, -y)
-	caption:SetText(label)
-	local button = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
-	button:SetSize(250, 22)
-	button:SetPoint("TOPLEFT", x, -(y + 16))
-	local function Label()
+-- Blizzard's settings dropdown, its choices radio buttons; in the Gamepad UI
+-- a catcher over it opens our own list (API.Menu). Without the template, a
+-- button showing the choice, a click opening the list.
+local function NewDropdown(parent, title, key, items)
+	local function Build(_, root)
+		for _, item in ipairs(items()) do
+			root:CreateRadio(item.label, function()
+				return Get(key) == item.value
+			end, function()
+				Set(key, item.value)
+			end)
+		end
+	end
+	local ok, dropdown = pcall(CreateFrame, "DropdownButton", nil, parent, "WowStyle1DropdownTemplate") -- RETEST
+	if ok and dropdown and dropdown.SetupMenu then
+		dropdown:SetWidth(CONTROL_W)
+		dropdown:SetupMenu(Build)
+		if API.IsGamepadUI() then
+			local catcher = CreateFrame("Button", nil, dropdown)
+			catcher:SetAllPoints()
+			catcher:SetFrameLevel(dropdown:GetFrameLevel() + 5)
+			catcher:SetScript("OnClick", function()
+				API.Menu(dropdown, Build)
+			end)
+			dropdown.catcher = catcher
+		end
+		function dropdown:Refresh()
+			-- (the shown choice, as Blizzard's menu updates it)
+			if self.GenerateMenu then
+				self:GenerateMenu()
+			end
+		end
+		return dropdown
+	end
+	local button = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+	button:SetSize(CONTROL_W, 22)
+	button:SetScript("OnClick", function(self)
+		API.Menu(self, Build)
+	end)
+	function button:Refresh()
 		for _, item in ipairs(items()) do
 			if item.value == Get(key) then
-				return item.label
+				self:SetText(item.label)
+				return
 			end
 		end
-		return tostring(Get(key))
+		self:SetText(tostring(Get(key)))
 	end
-	button:SetScript("OnClick", function(self)
-		local list = items()
-		-- Blizzard's menu; in the controller's Gamepad UI a plain list (API.Menu).
-		API.Menu(self, function(_, root)
-			root:CreateTitle(label)
-			for _, item in ipairs(list) do
-				root:CreateRadio(item.label, function()
-					return Get(key) == item.value
-				end, function()
-					Set(key, item.value)
-				end)
-			end
-		end)
-	end)
-	Tooltip(button, label, tooltip)
-	refreshers[#refreshers + 1] = function()
-		button:SetText(Label())
-	end
-	Enable(button, disabled, { caption })
+	return button
 end
 
-local function Slider(col, label, key, min, max, step, format, disabled, tooltip)
-	local x = Slot(col, 44)
-	local caption = content:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-	caption:SetPoint("TOPLEFT", x + 2, -y)
-	local slider = CreateFrame("Slider", nil, content)
-	slider:SetOrientation("HORIZONTAL")
-	slider:SetSize(220, 16)
-	slider:SetPoint("TOPLEFT", x + 4, -(y + 20))
+local function Dropdown(label, key, items, tooltip, disabled)
+	local row = Row(label, tooltip)
+	local dropdown = NewDropdown(row, label, key, items)
+	dropdown:SetPoint("LEFT", row, "CENTER", 0, 0)
+	Forward(dropdown.catcher or dropdown, row)
+	refreshers[#refreshers + 1] = function()
+		dropdown:Refresh()
+	end
+	Enable(row, dropdown, disabled)
+	return row
+end
+
+-- Blizzard's settings slider with its steppers (its value beside it, ours),
+-- else a plain bar with a thumb.
+local function Slider(label, key, min, max, step, format, tooltip, disabled)
+	local row = Row(label, tooltip)
+	local holder, slider
+	local ok, made = pcall(CreateFrame, "Frame", nil, row, "MinimalSliderWithSteppersTemplate") -- RETEST
+	if ok and made and made.Slider then
+		holder, slider = made, made.Slider
+		holder:SetSize(CONTROL_W - 40, 20)
+		-- (the steppers dim at the ends)
+		function slider:PaintFill()
+			if holder.UpdateStepperStates then
+				pcall(holder.UpdateStepperStates, holder)
+			end
+		end
+	else
+		slider = CreateFrame("Slider", nil, row)
+		slider:SetOrientation("HORIZONTAL")
+		slider:SetSize(CONTROL_W - 40, 16)
+		local back = slider:CreateTexture(nil, "BACKGROUND")
+		back:SetPoint("LEFT")
+		back:SetPoint("RIGHT")
+		back:SetHeight(6)
+		back:SetColorTexture(0, 0, 0, 0.6)
+		slider:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+		function slider:PaintFill() end
+		holder = slider
+	end
+	holder:SetPoint("LEFT", row, "CENTER", 0, 0)
 	slider:SetMinMaxValues(min, max)
 	slider:SetValueStep(step)
 	if slider.SetObeyStepOnDrag then
 		slider:SetObeyStepOnDrag(true)
 	end
-	local back = slider:CreateTexture(nil, "BACKGROUND")
-	back:SetPoint("LEFT")
-	back:SetPoint("RIGHT")
-	back:SetHeight(6)
-	back:SetColorTexture(0, 0, 0, 0.6)
-	slider:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
-	local function Show(value)
-		caption:SetText(("%s: %s"):format(label, format and format(value) or tostring(value)))
+	local value = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	value:SetPoint("LEFT", holder, "RIGHT", 8, 0)
+	local function Show(v)
+		value:SetText(format and format(v) or tostring(v))
 	end
 	local updating = false
-	slider:SetScript("OnValueChanged", function(_, value)
-		value = math.floor(value / step + 0.5) * step
-		value = math.floor(value * 100 + 0.5) / 100
-		Show(value)
-		if not updating and value ~= Get(key) then
-			Set(key, value)
+	slider:SetScript("OnValueChanged", function(self, v)
+		self:PaintFill()
+		v = math.floor(v / step + 0.5) * step
+		Show(v)
+		if not updating and v ~= Get(key) then
+			Set(key, v)
 		end
 	end)
 	slider:EnableMouseWheel(true)
 	slider:SetScript("OnMouseWheel", function(self, delta)
-		self:SetValue(self:GetValue() + delta * step)
+		if self:IsEnabled() then
+			self:SetValue(self:GetValue() + delta * step)
+		end
 	end)
-	Tooltip(slider, label, tooltip)
+	Forward(slider, row)
+	if holder.Back then
+		Forward(holder.Back, row)
+		Forward(holder.Forward, row)
+	end
 	refreshers[#refreshers + 1] = function()
 		updating = true
 		slider:SetValue(Get(key))
+		slider:PaintFill()
 		updating = false
 		Show(Get(key))
 	end
-	Enable(slider, disabled, { caption })
-end
-
-local function Percent(value)
-	return ("%d%%"):format(value * 100 + 0.5)
-end
-
--- A color setting ({ preset = ... } or custom) from the game's color picker.
-local function Color(col, label, key, disabled)
-	local x = Slot(col, 26)
-	local button = CreateFrame("Button", nil, content)
-	button:SetSize(22, 22)
-	button:SetPoint("TOPLEFT", x + 2, -(y + 2))
-	local edge = button:CreateTexture(nil, "BACKGROUND")
-	edge:SetAllPoints()
-	edge:SetColorTexture(1, 1, 1, 1)
-	local swatch = button:CreateTexture(nil, "ARTWORK")
-	swatch:SetPoint("TOPLEFT", 2, -2)
-	swatch:SetPoint("BOTTOMRIGHT", -2, 2)
-	local text = button:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	text:SetPoint("LEFT", button, "RIGHT", 6, 0)
-	text:SetText(label)
-	button:SetScript("OnClick", function()
-		local r, g, b = API.ResolveColor(Get(key))
-		local function Picked()
-			local nr, ng, nb = ColorPickerFrame:GetColorRGB()
-			Set(key, { preset = "custom", r = nr, g = ng, b = nb, a = 1 })
-		end
-		local function Cancelled()
-			Set(key, { preset = "custom", r = r, g = g, b = b, a = 1 })
-		end
-		if ColorPickerFrame.SetupColorPickerAndShow then
-			ColorPickerFrame:SetupColorPickerAndShow({ r = r, g = g, b = b, swatchFunc = Picked, cancelFunc = Cancelled })
-		else
-			ColorPickerFrame.func = Picked
-			ColorPickerFrame.cancelFunc = Cancelled
-			ColorPickerFrame:SetColorRGB(r, g, b)
-			ColorPickerFrame:Show()
-		end
-	end)
+	Enable(row, holder, disabled)
 	refreshers[#refreshers + 1] = function()
-		swatch:SetColorTexture(API.ResolveColor(Get(key)))
+		local off = disabled and disabled()
+		value:SetTextColor(off and 0.5 or 1, off and 0.5 or 1, off and 0.5 or 1)
 	end
-	Enable(button, disabled, { text })
+	return row
 end
 
-local function Button(col, text, onClick, tooltip)
-	local x = Slot(col, 24)
-	local button = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
-	button:SetSize(220, 22)
-	button:SetPoint("TOPLEFT", x, -y)
-	button:SetText(text)
-	button:SetScript("OnClick", onClick)
-	Tooltip(button, text, tooltip)
+-- A row of buttons: { text, onClick, tooltip } each.
+local function Buttons(list)
+	local row = CreateFrame("Frame", nil, content)
+	row:SetPoint("TOPLEFT", 0, -(y + 4))
+	row:SetPoint("RIGHT", content, "RIGHT", 0, 0)
+	row:SetHeight(26)
+	local x = LABEL_X - 4
+	for _, def in ipairs(list) do
+		local button = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+		button:SetSize(170, 24)
+		button:SetPoint("LEFT", x, 0)
+		button:SetText(def[1])
+		button:SetScript("OnClick", def[2])
+		if def[3] then
+			button:SetScript("OnEnter", function(self)
+				Tooltip(self, def[1], def[3])
+			end)
+			button:SetScript("OnLeave", GameTooltip_Hide)
+		end
+		x = x + 178
+	end
+	y = y + 34
 end
 
 if StaticPopupDialogs then
 	StaticPopupDialogs.LOOTTRACKER_RESET_SETTINGS = {
-		text = "Put every Loot Tracker setting back to its default? (What you looted stays.)",
+		text = "Put every Loot Tracker setting back to its default? What you looted stays.",
 		button1 = YES or "Yes",
 		button2 = NO or "No",
 		OnAccept = function()
@@ -284,151 +424,161 @@ if StaticPopupDialogs then
 	}
 end
 
--- The settings (the same as CRPGui's Loot Tracker page) -----------------------------
+-- The page ----------------------------------------------------------------------------------
 
 local function Off(key)
 	return function()
 		return not Get(key)
 	end
 end
+local function StyleIsNot(...)
+	local styles = { ... }
+	return function()
+		for _, style in ipairs(styles) do
+			if Get("style") == style then
+				return false
+			end
+		end
+		return true
+	end
+end
 
-Header("Loot Tracker", true)
-Note("What you loot and from what: creatures (a kill is a corpse you looted), their skinning and pickpocketing, chests, lockboxes, resource nodes, fishing and disenchanting, with gold and item values. Kept per character. The arrow in the window's title bar holds what is changed most; /lt opens this page.")
+Title("Loot Tracker", {
+	"Tracks what you loot and from what, with its gold and item value.",
+	"Type /lt to open this page. The arrow in the window's title bar holds the settings used most.",
+})
 
 Header("Window")
-Button(1, "Show or Hide the Window", function()
-	ns.ToggleWindow()
-end, "Shows or hides the window. Its close button hides it; this brings it back (so does /lt show).")
-Checkbox(2, "Lock the window", "locked", "The window cannot be dragged by its title or resized. The lock button in its title bar does the same.")
-EndRow()
-Checkbox(1, "Creature portraits", "portraits", "A small 3D model of each creature beside its name.")
-Dropdown(2, "Shows", "scope", Items({
+Dropdown("Style", "style", Items(ns.STYLES), "How the window looks. Loot History: the game's own loot history window. Quest Tracker: titles and objectives, with no panel. RuneLite: RuneLite's loot tracker. FlareUI: FlareUI's quest tracker.")
+Dropdown("Show", "scope", Items({
 	{ value = "all", label = "All Time" },
 	{ value = "session", label = "This Session" },
 	{ value = "instance", label = "This Instance" },
-}), "Everything this character has tracked, this login only (a reload carries on), or the current instance run only.")
-EndRow()
-Dropdown(1, "Grouping", "grouping", Items({
+}), "What the window counts: everything on this character, this login (a reload keeps it going), or the current instance run.")
+Checkbox("Lock Window", "locked", "Stops the window from being moved or resized. The lock in its title bar does the same.")
+Checkbox("Creature Portraits", "portraits", "A small 3D model of each creature beside its name. Loot History style only.", StyleIsNot("blizzard"))
+Dropdown("Minimize Toward", "minimizeTo", Items({
+	{ value = "top", label = "Top" },
+	{ value = "bottom", label = "Bottom" },
+}), "Where a minimized window keeps its header: at the top of the window, or at its bottom. Quest Tracker and FlareUI styles only.", StyleIsNot("quest", "flare"))
+Buttons({
+	{ "Show / Hide Window", function()
+		ns.ToggleWindow()
+	end, "Shows or hides the window. Its close button hides it; this, or /lt show, brings it back." },
+	{ "Reset Position", function()
+		API.Set("positions", "lootTracker", nil)
+	end, "Moves the window back to its starting place on the right of the screen." },
+})
+
+Header("Loot List")
+Dropdown("Group Loot", "grouping", Items({
 	{ value = "grouped", label = "By Source" },
 	{ value = "individual", label = "Each Loot" },
-}), "One entry per source with everything it has given, or one entry per loot (the last 300).")
-Dropdown(2, "Sort Sources", "entrySort", Items({
+}), "One row per source with everything it gave, or one row per loot (the last 300).")
+Dropdown("Sort Sources", "entrySort", Items({
 	{ value = "newest", label = "Newest First" },
 	{ value = "value", label = "By Value" },
 }), "The order of the sources.")
-EndRow()
-Dropdown(1, "Sort Items", "itemSort", Items({
+Dropdown("Sort Items", "itemSort", Items({
 	{ value = "quality", label = "By Quality" },
 	{ value = "newest", label = "Newest First" },
 	{ value = "value", label = "By Value" },
-}), "The order of a source's items.")
-Button(2, "Reset Position", function()
-	API.Set("positions", "lootTracker", nil)
-end, "The window back to its place on the right of the screen.")
-EndRow()
-
-Header("View")
-Dropdown(1, "Style", "style", Items(ns.STYLES), "The window's look: Loot History (the game's group loot history window), Quest Tracker (the quest tracker's titles and objectives, no panel), RuneLite (RuneLite's Loot Tracker: gray boxes with item grids) or FlareUI (a dark panel in a bronze frame, ringed icons). The arrow's menu and a right-click on the other styles' title bars have it too.")
-Dropdown(2, "Minimize Toward", "minimizeTo", Items({
-	{ value = "top", label = "The Top" },
-	{ value = "bottom", label = "The Bottom" },
-}), "Quest Tracker and FlareUI: a minimized window keeps its header where the window's top was, or where its bottom was (for a window low on the screen).", function()
-	return Get("style") ~= "quest" and Get("style") ~= "flare"
-end)
-EndRow()
-Dropdown(1, "Gold Values", "moneyFormat", Items({
-	{ value = "style", label = "As the Style Shows" },
-	{ value = "coins", label = "Coin Icons" },
-	{ value = "decimal", label = "G.S.C" },
-}), "How gold is shown in the window: as each style shows it (a short form such as 12g on rows, the coins on a total), with the gold, silver and copper icons everywhere, or as G.S.C: 12.34.56, each part in its coin's color, the points white.")
-EndRow()
-Dropdown(1, "View", "view", Items({
+}), "The order of each source's items.")
+Dropdown("Show Items As", "view", Items({
 	{ value = "list", label = "List" },
 	{ value = "icons", label = "Icons" },
-}), "List: a line per item, its name in its quality's color. Icons: a grid of item icons, each with its count and tooltip.")
-Checkbox(2, "Item icons in the list", "listIcons", "List view: each item's icon before its name.", function()
+}), "A line per item, its name in its quality's color, or a grid of item icons with their counts.")
+Checkbox("Item Icons in List", "listIcons", "Each item's icon before its name, in the list.", function()
 	return Get("view") == "icons"
 end)
-EndRow()
-Slider(1, "Icon Size", "iconSize", 16, 48, 1, nil, function()
-	return Get("view") ~= "icons"
-end, "Icons view: how large the icons are.")
-Checkbox(2, "Stack value on item icons", "iconValue", "Icons view: the stack's auction value in each icon's top corner (gray: a vendor price standing in).", function()
+Slider("Icon Size", "iconSize", 16, 48, 1, nil, "How large the item icons are.", function()
 	return Get("view") ~= "icons"
 end)
-EndRow()
+Checkbox("Stack Value on Icons", "iconValue", "Each icon's stack value in its top corner. Gray: a vendor price, where there is no auction price.", function()
+	return Get("view") ~= "icons"
+end)
 
 Header("Text")
-Dropdown(1, "Font", "font", MediaItems(API.MEDIA.FONT, "Default (Friz Quadrata)"), "Any font the game has, or that SharedMedia packs and other addons add.")
-Dropdown(2, "Text Shadow", "fontShadow", Items({
-	{ value = "global", label = "Default (Soft Shadow)" },
+Dropdown("Font", "font", MediaItems(API.MEDIA.FONT, "Default (Friz Quadrata)"), "Any font the game has, or one that SharedMedia and other addons add.")
+Dropdown("Text Shadow", "fontShadow", Items({
+	{ value = "global", label = "Default (Soft)" },
 	{ value = "none", label = "None" },
-	{ value = "soft", label = "Soft Shadow" },
+	{ value = "soft", label = "Soft" },
 	{ value = "outline", label = "Outline" },
 	{ value = "thick", label = "Thick Outline" },
-}))
-EndRow()
-Slider(1, "Text Size", "fontSize", 0, 24, 1, function(value)
+}), "The edge around the window's text.")
+Slider("Text Size", "fontSize", 0, 24, 1, function(value)
 	return value == 0 and "Auto" or tostring(value)
-end, nil, "The item lines' size; names, values and the total follow in step. All the way left: the tracker's own sizes.")
-EndRow()
+end, "The size of the item lines; names, values and totals follow. Auto: each style's own sizes.")
 
-Header("What Is Tracked")
-Checkbox(1, "Only what you receive", "confirmLoot", "An item counts once the game says you received it, and gold once your purse grows, so lost rolls and others' shares never count.")
-Checkbox(2, "Creatures", "trackCreatures", "Loot from corpses.")
-EndRow()
-Checkbox(1, "Skinning in the creature's entry", "skinningMerge", "Skinning loot goes into the creature's own entry instead of one of its own.", Off("trackCreatures"))
-Checkbox(2, "Pickpocketing in the creature's entry", "pickpocketMerge", "Pickpocketing loot goes into the creature's own entry instead of one of its own.", Off("trackCreatures"))
-EndRow()
-Checkbox(1, "Chests", "trackChests", "Loot from chests and other containers in the world.")
-Checkbox(2, "Lockboxes", "trackLockboxes", "Loot from lockboxes and other containers opened from your bags.")
-EndRow()
-Checkbox(1, "Disenchanting", "trackDisenchant", "What disenchanting gives, in one Disenchanted entry.")
-Checkbox(2, "Resource nodes", "trackNodes", "Mining and herbalism nodes. Each gathering of a node counts: an ore vein gives several loots.")
-EndRow()
-Checkbox(1, "Fishing", "trackFishing", "What you fish up.")
-Dropdown(2, "Fishing Entries", "fishingGrouping", Items({
-	{ value = "zone", label = "By Zone" },
-	{ value = "separated", label = "Schools Separately" },
-}), "One entry per zone, or schools by their type.", Off("trackFishing"))
-EndRow()
-
-Header("Value")
-Dropdown(1, "Item Value", "itemValue", Items({
+Header("Gold and Value")
+Dropdown("Item Value", "itemValue", Items({
 	{ value = "auction", label = "Auction" },
 	{ value = "vendor", label = "Vendor" },
 	{ value = "none", label = "None" },
-}), "What an item counts for: the last auction scan's lowest buyout (vendor value where it has none), vendor value, or nothing.")
-Button(2, "Scan Now", function()
-	ns.Scan()
-end, "At the auction house: reads every auction's lowest price. The game allows it once every 15 minutes.")
-EndRow()
-Checkbox(1, "Scan button at the auction house", "auctionButton", "A Scan AH button on the auction house's Buy page.")
-Checkbox(2, "Scan when the auction house opens", "auctionAutoScan", "A full scan each time it opens (it can stall the game a moment).")
-EndRow()
-Checkbox(1, "Learn prices while browsing", "auctionBrowse", "Browsing the auction house updates the prices it shows.")
-Checkbox(2, "Auction price in our item tooltips", "tooltipAuction", "Under Sell Price in the tooltip of an item in the tracker.")
-EndRow()
-Checkbox(1, "Auction price in every item tooltip", "tooltipEverywhere", "Those lines in bags, links and everywhere else too.")
-EndRow()
+}), "What an item is worth: its lowest buyout in the last auction scan, what a vendor pays for it, or nothing.")
+Checkbox("Vendor Price When Unlisted", "valueFallback", "Items with no auction price count at their vendor price.", function()
+	return Get("itemValue") ~= "auction"
+end)
+Dropdown("Gold Display", "moneyFormat", Items({
+	{ value = "style", label = "Style Default" },
+	{ value = "coins", label = "Coin Icons" },
+	{ value = "decimal", label = "G.S.C" },
+}), "Style Default: each style's own, such as 12g on rows and coins on totals. Coin Icons: gold, silver and copper icons everywhere. G.S.C: 12.34.56, each part in its coin's color.")
+Checkbox("Short Values on Icons", "valueShort", "Stack values on icons in their largest coin only, such as 12g.", function()
+	return Get("view") ~= "icons" or not Get("iconValue") or Get("moneyFormat") ~= "style"
+end)
+
+Header("Auction House")
+Checkbox("Scan Button", "auctionButton", "A Scan button on the auction house's Buy page, counting down the game's 15 minutes between scans.")
+Checkbox("Scan When It Opens", "auctionAutoScan", "A full scan each time the auction house opens. It can freeze the game for a moment.")
+Checkbox("Learn Prices While Browsing", "auctionBrowse", "Every item the Buy page shows, and every listing you open, updates its price.")
+Buttons({
+	{ "Scan Now", function()
+		ns.Scan()
+	end, "At the auction house: reads the lowest price of everything listed. The game allows one scan every 15 minutes." },
+})
+
+Header("Tooltips")
+Checkbox("Auction Price on Tracked Items", "tooltipAuction", "The auction price under Sell Price, in the tooltip of an item in the window.")
+Checkbox("Auction Price on All Items", "tooltipEverywhere", "The same lines in bags, links and every other item tooltip.")
+Checkbox("Stack Price", "tooltipAuctionStack", "The looted stack's price as well, such as Auction Price (x4).", Off("tooltipAuction"))
+Checkbox("Price Age", "tooltipScanAge", "How long ago the price was seen.", Off("tooltipAuction"))
+
+Header("Tracking")
+Checkbox("Only What You Receive", "confirmLoot", "Items count once the game says you received them, and gold once it reaches your bags, so lost rolls and other players' shares never count.")
+Checkbox("Creatures", "trackCreatures", "Loot from corpses.")
+Checkbox("Skinning Under the Creature", "skinningMerge", "Skinning loot goes into the creature's row instead of a row of its own.", Off("trackCreatures"))
+Checkbox("Pickpocketing Under the Creature", "pickpocketMerge", "Pickpocketing loot goes into the creature's row instead of a row of its own.", Off("trackCreatures"))
+Checkbox("Chests", "trackChests", "Chests and other containers in the world.")
+Checkbox("Lockboxes", "trackLockboxes", "Lockboxes and other containers opened from your bags.")
+Checkbox("Disenchanting", "trackDisenchant", "What disenchanting gives, in one Disenchanted row.")
+Checkbox("Resource Nodes", "trackNodes", "Mining and herbalism nodes. Every gathering counts, so an ore vein gives several loots.")
+Checkbox("Fishing", "trackFishing", "What you fish up.")
+Dropdown("Fishing Rows", "fishingGrouping", Items({
+	{ value = "zone", label = "By Zone" },
+	{ value = "separated", label = "By School" },
+}), "One row per zone, or one per kind of fishing school.", Off("trackFishing"))
 
 Header("Data")
-Button(1, "Export", function()
-	ns.Export()
-end, "The shown entries as plain text, in a window to copy from.")
-Button(2, "Export Name Database", function()
-	ns.ExportNames()
-end, "The creature and object names learned, as text to send for the shipped list.")
-EndRow()
-Button(1, "Reset All Loot...", function()
-	StaticPopup_Show("LOOTTRACKER_RESET")
-end, "Forgets everything the Loot Tracker has tracked on this character. It asks first.")
-Button(2, "Reset All Settings...", function()
-	StaticPopup_Show("LOOTTRACKER_RESET_SETTINGS")
-end, "Every Loot Tracker setting back to its default. What you looted stays.")
-EndRow()
+Buttons({
+	{ "Export", function()
+		ns.Export()
+	end, "The rows the window shows, as plain text to copy." },
+	{ "Export Names", function()
+		ns.ExportNames()
+	end, "The creature and object names learned, as text to send in for the built-in list." },
+})
+Buttons({
+	{ "Reset Loot...", function()
+		StaticPopup_Show("LOOTTRACKER_RESET")
+	end, "Forgets everything tracked on this character. It asks first." },
+	{ "Reset Settings...", function()
+		StaticPopup_Show("LOOTTRACKER_RESET_SETTINGS")
+	end, "Puts every setting back to its default. What you looted stays. It asks first." },
+})
 
-content:SetHeight(y + 20)
+content:SetHeight(y + 24)
 
 local function RefreshAll()
 	for _, fn in ipairs(refreshers) do

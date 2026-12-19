@@ -22,39 +22,41 @@ Data is kept per character (`LootTrackerDB`: the last 300 loots, and totals that
 
 ## Settings
 
-Options > AddOns > Loot Tracker, or `/lt`.
+Options > AddOns > Loot Tracker, or `/lt`. A row per setting, as the game's own settings, in Blizzard's own dropdowns, sliders and checkboxes.
 
 | Section | Setting | Default | What it does |
 |---|---|---|---|
-| Window | Show or Hide the Window |  | Its close button hides it; this (or `/lt show`) brings it back. |
-| Window | Lock the window | Off | No dragging by the title, no resizing. Also the lock button in its title bar, and `/lt lock` / `/lt unlock`. |
-| Window | Creature portraits | On | A small 3D model of each creature beside its name. |
-| Window | Shows | All Time | All Time, This Session (since login; a reload carries on) or This Instance (the current run). Also in the title bar's menu. |
-| Window | Grouping | By Source | By Source (merged by ID) or Each Loot (the last 300). |
-| Window | Sort Sources, Sort Items | Newest First, By Quality | Newest First / By Value; By Quality / Newest First / By Value. |
-| View | Style | Loot History | Loot History, Quest Tracker, RuneLite or FlareUI (above). Also in the title bar's menu, and `/lt style`. |
-| View | Minimize Toward | The Top | Quest Tracker and FlareUI: a minimized window keeps its header where the window's top was, or where its bottom was. |
-| View | Gold Values | As the Style Shows | As each style shows gold (a short form such as 12g on rows, the coins on a total), with the coin icons everywhere, or G.S.C (12.34.56, each part in its coin's color, the points white). Also in the title bar's menu. |
-| View | View | List | List (a line per item in its quality's color) or Icons (a grid of item icons with their counts). Also in the title bar's menu. |
-| View | Item icons in the list | On | List view: each item's icon before its name. |
-| View | Icon Size | 24 | Icons view. |
-| View | Stack value on item icons | Off | Icons view: the stack's auction value on each icon (gray: vendor price). |
-| Text | Font, Text Shadow | Friz Quadrata, Soft | Any font, the game's or one SharedMedia packs add; None, Soft, Outline, Thick Outline. |
-| Text | Text Size | Auto | 0 (Auto) to 24: the item lines' size, the rest in step. |
-| Window | Reset Position |  | The window back to the right of the screen. |
-| What Is Tracked | Only what you receive | On | An item counts once the game says you received it, and gold once your purse grows, so lost rolls and others' shares never count. Where the game hides those lines, your bag counts stand in. |
-| What Is Tracked | Creatures, Chests, Lockboxes, Disenchanting, Resource nodes, Fishing | On | What is tracked. Disenchanting's loot goes into one entry, Disenchanted. |
-| What Is Tracked | Skinning / Pickpocketing in the creature's entry | Off | Into the creature's entry instead of their own. |
-| What Is Tracked | Fishing Entries | By Zone | By Zone, or Schools Separately. |
-| Value | Item Value | Auction | Auction (the last scan's lowest buyout, vendor value where there is none), Vendor or None. |
-| Value | Scan Now |  | At the auction house: a full scan (the game allows one every 15 minutes). |
-| Value | Scan button at the auction house | On | A Scan AH button left of the auction house's filter button, counting down the game's 15 minutes. |
-| Value | Scan when the auction house opens | Off | A full scan each time it opens (it can stall the game a moment). |
-| Value | Learn prices while browsing | On | Every item the Buy page shows, and the listings you open, update its price. |
-| Value | Auction price in our item tooltips | On | Under the game's Sell Price, in the tooltip of an item in the tracker, with the stack's price and the price's age. |
-| Value | Auction price in every item tooltip | Off | Those lines in bags, links and everywhere else too. |
-| Data | Export, Export Name Database |  | A copy box of the entries; of the learned names. |
-| Data | Reset All Loot, Reset All Settings |  | Forget everything tracked on this character; every setting back to its default (both ask first). |
+| Window | Style | Loot History | Loot History, Quest Tracker, RuneLite or FlareUI (above). Also in the title bar's menu, and `/lt style`. |
+| Window | Show | All Time | All Time, This Session (since login; a reload keeps it going) or This Instance (the current run). Also in the title bar's menu. |
+| Window | Lock Window | Off | Stops the window from being moved or resized. Also the lock in its title bar, and `/lt lock` / `/lt unlock`. |
+| Window | Creature Portraits | On | A small 3D model of each creature beside its name. Loot History style only. |
+| Window | Minimize Toward | Top | Where a minimized window keeps its header: at its top or its bottom. Quest Tracker and FlareUI styles only. |
+| Window | Show / Hide Window, Reset Position |  | Shows or hides the window (also `/lt show`); moves it back to its starting place on the right of the screen. |
+| Loot List | Group Loot | By Source | One row per source, or one per loot (Each Loot, the last 300). Also in the title bar's menu. |
+| Loot List | Sort Sources, Sort Items | Newest First, By Quality | Newest First / By Value; By Quality / Newest First / By Value. |
+| Loot List | Show Items As | List | A line per item in its quality's color, or a grid of item icons with their counts. Also in the title bar's menu. |
+| Loot List | Item Icons in List | On | Each item's icon before its name, in the list. |
+| Loot List | Icon Size | 24 | How large the item icons are (16 to 48). |
+| Loot List | Stack Value on Icons | Off | Each icon's stack value in its corner (gray: a vendor price). |
+| Text | Font, Text Shadow | Default (Friz Quadrata), Default (Soft) | Any font, the game's or one SharedMedia packs add; None, Soft, Outline, Thick Outline. |
+| Text | Text Size | Auto | Auto, or 1 to 24: the item lines' size, names, values and totals following. |
+| Gold and Value | Item Value | Auction | Auction (the last scan's lowest buyout), Vendor or None. |
+| Gold and Value | Vendor Price When Unlisted | On | Items with no auction price count at their vendor price. |
+| Gold and Value | Gold Display | Style Default | Each style's own (12g on rows, coins on totals), Coin Icons everywhere, or G.S.C (12.34.56, each part in its coin's color, the points white). Also in the title bar's menu. |
+| Gold and Value | Short Values on Icons | On | Stack values on icons in their largest coin only, such as 12g. |
+| Auction House | Scan Button | On | A Scan button on the auction house's Buy page, counting down the game's 15 minutes between scans. |
+| Auction House | Scan When It Opens | Off | A full scan each time the auction house opens (it can freeze the game a moment). |
+| Auction House | Learn Prices While Browsing | On | Every item the Buy page shows, and every listing you open, updates its price. |
+| Auction House | Scan Now |  | At the auction house: a full scan (the game allows one every 15 minutes). |
+| Tooltips | Auction Price on Tracked Items | On | The auction price under Sell Price, in the tooltip of an item in the window. |
+| Tooltips | Auction Price on All Items | Off | The same lines in bags, links and every other item tooltip. |
+| Tooltips | Stack Price, Price Age | On | The looted stack's price as well (Auction Price (x4)); how long ago the price was seen. |
+| Tracking | Only What You Receive | On | Items count once the game says you received them, and gold once it reaches your bags, so lost rolls and others' shares never count. Where the game hides those lines, your bag counts stand in. |
+| Tracking | Creatures, Chests, Lockboxes, Disenchanting, Resource Nodes, Fishing | On | What is tracked. Disenchanting's loot goes into one Disenchanted row. |
+| Tracking | Skinning / Pickpocketing Under the Creature | Off | Into the creature's row instead of a row of their own. |
+| Tracking | Fishing Rows | By Zone | By Zone, or By School. |
+| Data | Export, Export Names |  | The rows the window shows as text to copy; the learned creature and object names. |
+| Data | Reset Loot, Reset Settings |  | Forget everything tracked on this character; every setting back to its default (both ask first). |
 
 ## Slash commands
 
