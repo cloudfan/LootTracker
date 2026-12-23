@@ -28,6 +28,7 @@ local DEFAULTS = {
 	auctionBrowse = true,        -- browsing the auction house updates the prices it shows
 	auctionButton = true,        -- a Scan button on the auction house's Buy page
 	valueFallback = true,        -- items without an auction price at vendor value
+	priceSource = "own",         -- auction prices: "own" (Loot Tracker's scans) or "auctionator" (Auctionator's database, where it has the item; PriceSources.lua)
 	tooltipAuction = true,       -- item tooltip: auction price under Sell Price
 	tooltipAuctionStack = true,  -- item tooltip: the looted stack's auction price too (x4)
 	tooltipScanAge = true,       -- item tooltip: how old the price is
@@ -490,7 +491,10 @@ local function AddAuctionLines(tooltip)
 		return
 	end
 	added[tooltip] = true
-	local price = ns.AuctionPrice and ns.AuctionPrice(link)
+	local price, source = nil, nil
+	if ns.AuctionPrice then
+		price, source = ns.AuctionPrice(link)
+	end
 	if not Setting("tooltipAuction") then
 		-- (Last scan's age alone, below.)
 	elseif price then
@@ -499,9 +503,18 @@ local function AddAuctionLines(tooltip)
 			MoneyLine(tooltip, ("Auction Price (x%d):"):format(count), price * count)
 		end
 	else
-		tooltip:AddLine("Auction Price: |cff999999" .. (ns.ScanInfo and ns.ScanInfo() and "not listed" or "no scan yet") .. "|r", 1, 1, 1)
+		local missing = ns.ScanInfo and ns.ScanInfo() and "not listed" or "no scan yet"
+		if ns.UsingAuctionator and ns.UsingAuctionator() then
+			missing = "not in Auctionator"
+		end
+		tooltip:AddLine("Auction Price: |cff999999" .. missing .. "|r", 1, 1, 1)
 	end
-	if Setting("tooltipScanAge") and ns.ScanInfo then
+	if Setting("tooltipScanAge") and source == "auctionator" then
+		-- Auctionator's price: its age in whole days (Price Source).
+		local days = ns.AuctionatorAgeDays and ns.AuctionatorAgeDays(link)
+		local age = days == nil and "unknown" or days == 0 and "today" or days == 1 and "1 day ago" or (days .. " days ago")
+		tooltip:AddLine("Price seen: " .. age .. " (Auctionator)", 0.6, 0.6, 0.6)
+	elseif Setting("tooltipScanAge") and ns.ScanInfo then
 		-- The price's own age (browsing sees items one by one), else the scan's.
 		local seen = price and ns.AuctionTime and ns.AuctionTime(link) or ns.ScanInfo()
 		if seen then

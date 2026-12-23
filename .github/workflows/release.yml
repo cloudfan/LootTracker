@@ -84,6 +84,8 @@ jobs:
 
           Unzip into World of Warcraft\\_forever_\\Interface\\AddOns\\ (Forever; _classic_beta_ for Forever Beta) or World of Warcraft\\_retail_\\Interface\\AddOns\\ (Midnight) so you have AddOns\\LootTracker\\LootTracker.toc, then restart the client. It stays off while CRPGui's or Pillars UI's Loot Tracker module is on.
 
+          2.5.0: optional Auctionator prices: Price Source (settings and the title bar's menu) takes auction prices from Auctionator's database where it has the item, Loot Tracker's own scans standing in for the rest; without Auctionator nothing changes.
+
           2.4.0: the settings page redone as the game's own settings: a row per setting with its label on the left, Blizzard's dropdowns, sliders and checkboxes, clearer sections and labels, short tooltips, and the four settings that had no control (vendor price when unlisted, short values on icons, stack price and price age in tooltips).
 
           2.3.2: no more stall when the window opens or is expanded with a long list: only the rows in view are drawn, and the list of sources is worked out once until something changes.

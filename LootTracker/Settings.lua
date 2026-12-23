@@ -318,7 +318,7 @@ local function Slider(label, key, min, max, step, format, tooltip, disabled)
 	local row = Row(label, tooltip)
 	local holder, slider
 	local ok, made = pcall(CreateFrame, "Frame", nil, row, "MinimalSliderWithSteppersTemplate") -- RETEST
-	if ok and made and made.Slider then
+	if ok and made and type(made.Slider) == "table" and made.Slider.SetMinMaxValues then
 		holder, slider = made, made.Slider
 		holder:SetSize(CONTROL_W - 40, 20)
 		-- (the steppers dim at the ends)
@@ -367,9 +367,10 @@ local function Slider(label, key, min, max, step, format, tooltip, disabled)
 		end
 	end)
 	Forward(slider, row)
-	if holder.Back then
-		Forward(holder.Back, row)
-		Forward(holder.Forward, row)
+	for _, stepper in ipairs({ holder.Back, holder.Forward }) do
+		if type(stepper) == "table" and stepper.HookScript then
+			Forward(stepper, row)
+		end
 	end
 	refreshers[#refreshers + 1] = function()
 		updating = true
@@ -530,6 +531,12 @@ Checkbox("Short Values on Icons", "valueShort", "Stack values on icons in their 
 end)
 
 Header("Auction House")
+Dropdown("Price Source", "priceSource", function()
+	return {
+		{ value = "own", label = "Loot Tracker" },
+		{ value = "auctionator", label = ns.AuctionatorAvailable and ns.AuctionatorAvailable() and "Auctionator" or "Auctionator (not loaded)" },
+	}
+end, "Where auction prices come from: Loot Tracker's own scans, or Auctionator's price database (Auctionator must be installed and enabled). Items Auctionator has no price for use Loot Tracker's own, and Loot Tracker's scans keep working either way.")
 Checkbox("Scan Button", "auctionButton", "A Scan button on the auction house's Buy page, counting down the game's 15 minutes between scans.")
 Checkbox("Scan When It Opens", "auctionAutoScan", "A full scan each time the auction house opens. It can freeze the game for a moment.")
 Checkbox("Learn Prices While Browsing", "auctionBrowse", "Every item the Buy page shows, and every listing you open, updates its price.")
