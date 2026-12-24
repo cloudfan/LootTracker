@@ -14,10 +14,14 @@ local API = ns.API
 -- Retail build only). Every call is guarded: a missing or changed call, or an
 -- error inside Auctionator, falls back to Loot Tracker's own prices.
 --
--- With Auctionator chosen, an item it has no price for takes Loot Tracker's
--- own; Loot Tracker's scans and its Scan button keep working either way.
--- ns.AuctionPrice and ns.AuctionTime are wrapped here (every caller reads them
--- when it needs a price); ns.PriceSource(link) says which one answered.
+-- With Auctionator chosen, Loot Tracker only relays Auctionator's prices:
+-- it asks Auctionator each time and keeps no copy of them, an item Auctionator
+-- has no price for has no auction price (its vendor price stands in, with
+-- Vendor Price When Unlisted), and Loot Tracker's own scans, its learning
+-- while browsing and its Scan button stand aside (Auction.lua); the prices it
+-- already has stay for when Loot Tracker is chosen again. ns.AuctionPrice and
+-- ns.AuctionTime are wrapped here (every caller reads them when it needs a
+-- price); ns.PriceSource(link) says which one answered.
 
 local S = "lootTracker"
 local CALLER = "LootTracker"
@@ -42,36 +46,11 @@ local function UseAuctionator()
 end
 ns.UsingAuctionator = UseAuctionator
 
--- Auctionator's price for an item, or nil. Kept by link until values may
--- have changed (ns.ValuesVersion: a scan, its updates, a price setting):
--- asking Auctionator works its database key out of the link each time, and
--- the window asks for every item at every sort and redraw. (The table is
--- emptied, not made anew.)
-local known, knownAt = {}, nil
-local AskAuctionator
-
+-- Auctionator's price for an item, or nil: asked of Auctionator each time
+-- (no copy kept).
 local function AuctionatorPrice(link)
-	if type(link) ~= "string" then
-		return nil
-	end
-	local version = ns.ValuesVersion and ns.ValuesVersion()
-	if version ~= knownAt then
-		for key in pairs(known) do
-			known[key] = nil
-		end
-		knownAt = version
-	end
-	local price = known[link]
-	if price == nil then
-		price = AskAuctionator(link) or false
-		known[link] = price
-	end
-	return price or nil
-end
-
-AskAuctionator = function(link)
 	local api = V1()
-	if not api then
+	if not (api and type(link) == "string") then
 		return nil
 	end
 	local ok, price = pcall(api.GetAuctionPriceByItemLink, CALLER, link)
@@ -87,13 +66,15 @@ AskAuctionator = function(link)
 	return nil
 end
 
--- The price, and where it came from ("auctionator" or "own").
+-- The price, and where it came from ("auctionator" or "own"). With
+-- Auctionator chosen, its answer alone: no price of ours stands in.
 function ns.AuctionPrice(link)
 	if UseAuctionator() then
 		local price = AuctionatorPrice(link)
 		if price then
 			return price, "auctionator"
 		end
+		return nil
 	end
 	local price = ownPrice(link)
 	if price then
@@ -120,10 +101,10 @@ function ns.AuctionatorAgeDays(link)
 	return nil
 end
 
--- When the price in use was seen: Auctionator's age for its own prices (in
--- whole days: their start), else Loot Tracker's own time.
+-- When the price in use was seen: Auctionator's age (in whole days: their
+-- start), else Loot Tracker's own time.
 function ns.AuctionTime(link)
-	if UseAuctionator() and AuctionatorPrice(link) then
+	if UseAuctionator() then
 		local days = ns.AuctionatorAgeDays(link)
 		return days and (time() - days * 86400) or nil
 	end
@@ -157,8 +138,8 @@ API.On("ADDON_LOADED", function(_, name)
 		API.Fire("LootTrackerScan")
 	end
 end)
--- (Auctionator's database may load after its prices were first asked for,
--- the answers then kept as none: asked again once it has had time.)
+-- (Auctionator's database may load after its prices were first asked for:
+-- the window drawn again once it has had time.)
 API.On("PLAYER_LOGIN", function()
 	Register()
 	C_Timer.After(5, function()

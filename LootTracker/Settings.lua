@@ -536,10 +536,13 @@ Dropdown("Price Source", "priceSource", function()
 		{ value = "own", label = "Loot Tracker" },
 		{ value = "auctionator", label = ns.AuctionatorAvailable and ns.AuctionatorAvailable() and "Auctionator" or "Auctionator (not loaded)" },
 	}
-end, "Where auction prices come from: Loot Tracker's own scans, or Auctionator's price database (Auctionator must be installed and enabled). Items Auctionator has no price for use Loot Tracker's own, and Loot Tracker's scans keep working either way.")
-Checkbox("Scan Button", "auctionButton", "A Scan button on the auction house's Buy page, counting down the game's 15 minutes between scans.")
-Checkbox("Scan When It Opens", "auctionAutoScan", "A full scan each time the auction house opens. It can freeze the game for a moment.")
-Checkbox("Learn Prices While Browsing", "auctionBrowse", "Every item the Buy page shows, and every listing you open, updates its price.")
+end, "Where auction prices come from: Loot Tracker's own scans, or Auctionator's price database (Auctionator must be installed and enabled). With Auctionator, Loot Tracker only shows Auctionator's prices and keeps none of its own: its scanning and price learning pause until Loot Tracker is chosen again.")
+local function Relaying()
+	return ns.UsingAuctionator and ns.UsingAuctionator() or false
+end
+Checkbox("Scan Button", "auctionButton", "A Scan button on the auction house's Buy page, counting down the game's 15 minutes between scans. Not while Auctionator is the price source.", Relaying)
+Checkbox("Scan When It Opens", "auctionAutoScan", "A full scan each time the auction house opens. It can freeze the game for a moment. Not while Auctionator is the price source.", Relaying)
+Checkbox("Learn Prices While Browsing", "auctionBrowse", "Every item the Buy page shows, and every listing you open, updates its price. Not while Auctionator is the price source.", Relaying)
 Buttons({
 	{ "Scan Now", function()
 		ns.Scan()

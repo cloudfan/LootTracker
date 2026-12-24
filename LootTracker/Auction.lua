@@ -111,7 +111,21 @@ function ns.ScanInfo()
 end
 
 -- Ask for every auction. Only at the auction house, once per cooldown.
+-- With Auctionator as the Price Source, Loot Tracker keeps no prices of its
+-- own: it only relays Auctionator's (PriceSources.lua). Its scans, its
+-- learning while browsing and its Scan button stand aside; the prices it
+-- already has stay, for when Loot Tracker is chosen again.
+local function Relaying()
+	return ns.UsingAuctionator and ns.UsingAuctionator() or false
+end
+
 function ns.Scan(quiet)
+	if Relaying() then
+		if not quiet then
+			API.Print("Auctionator is the price source: its scans are the ones used. Choose Loot Tracker under Price Source to scan with Loot Tracker.")
+		end
+		return
+	end
 	if ns.ScanState() ~= "ready" then
 		if not quiet then
 			local state = ns.ScanState()
@@ -215,7 +229,7 @@ local function Opened()
 	ns.CreateScanButton()
 	C_Timer.After(0, ns.CreateScanButton)
 	C_Timer.After(0.5, ns.CreateScanButton)
-	if Setting("auctionAutoScan") then
+	if Setting("auctionAutoScan") and not Relaying() then
 		C_Timer.After(1, function()
 			if ns.ScanState() == "ready" then
 				ns.Scan(true)
@@ -300,7 +314,7 @@ local function Lower(found, id, each)
 end
 
 local function Browsing()
-	return atAuctionHouse and Setting("auctionBrowse")
+	return atAuctionHouse and Setting("auctionBrowse") and not Relaying()
 end
 
 -- The Buy page's results: each item's lowest price per unit.
@@ -402,8 +416,8 @@ end
 local buttonWhy = "the auction house has not opened yet"
 
 function ns.CreateScanButton()
-	if not Setting("auctionButton") then
-		buttonWhy = "turned off"
+	if not Setting("auctionButton") or Relaying() then
+		buttonWhy = Relaying() and "Auctionator is the price source" or "turned off"
 		if scanButton then
 			scanButton:Hide()
 		end
@@ -454,7 +468,7 @@ function ns.CreateScanButton()
 			return
 		end
 		seen = 0
-		local wanted = Setting("auctionButton") and (not bar or bar:IsVisible())
+		local wanted = Setting("auctionButton") and not Relaying() and (not bar or bar:IsVisible())
 		scanButton:SetShown(wanted and true or false)
 	end)
 	buttonWhy = nil
@@ -489,7 +503,7 @@ end
 
 API.Listen("LootTrackerScan", UpdateScanButton)
 API.Listen("SettingChanged", function(section, key)
-	if section == S and key == "auctionButton" then
+	if section == S and (key == "auctionButton" or key == "priceSource") then
 		ns.CreateScanButton()
 	end
 end)
