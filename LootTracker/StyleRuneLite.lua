@@ -256,7 +256,9 @@ local function Render(frame, entries, width)
 	end
 	local grouped = Setting("grouping") ~= "individual"
 	-- (Added up once per list: drawing again as it scrolls reuses them.)
-	if frame.totalsOf ~= entries then
+	local version = ns.ValuesVersion and ns.ValuesVersion()
+	if frame.totalsOf ~= entries or frame.totalsVersion ~= version then
+		frame.totalsVersion = version
 		local kills, value = 0, 0
 		for _, entry in ipairs(entries) do
 			kills = kills + (grouped and (entry.count or 0) > 0 and entry.count or 1)

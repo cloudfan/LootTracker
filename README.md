@@ -66,6 +66,7 @@ Options > AddOns > Loot Tracker, or `/lt`. A row per setting, as the game's own 
 - `/lt unlock`, `/lt lock`: let the window be dragged by its title and resized, or not.
 - `/lt style blizzard`, `quest`, `runelite`, `flare`: the window's style.
 - `/lt export`: the entries in a copy box.
+- `/lt memory`: how much memory Loot Tracker holds now, and how many times its list was rebuilt since login.
 - `/lt scan`: scan the auction house (it must be open).
 - `/lt probe`: what this client offers, in a copy box.
 

@@ -658,6 +658,15 @@ SlashCmdList.LOOTTRACKER = function(msg)
 			end
 		end
 		API.Print("/lt style blizzard, quest, runelite or flare.")
+	elseif command == "memory" or command == "mem" then
+		-- What Loot Tracker holds now (garbage included, until the game's
+		-- collector clears it), and its list's rebuilds since login.
+		local update = C_AddOns and C_AddOns.UpdateAddOnMemoryUsage or UpdateAddOnMemoryUsage
+		local get = C_AddOns and C_AddOns.GetAddOnMemoryUsage or GetAddOnMemoryUsage
+		if update and get then
+			update()
+			API.Print(("memory %.1f MB, list rebuilt %d times since login."):format((get(addonName) or 0) / 1024, ns.rebuilds or 0))
+		end
 	elseif command == "export" then
 		ns.Export()
 	elseif command == "scan" then

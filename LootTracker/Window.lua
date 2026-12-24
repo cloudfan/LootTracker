@@ -24,12 +24,15 @@ local heads, lines, icons = {}, {}, {}
 -- Size). Sizes are given at the lines' size of 12; Text Size moves them all.
 local function Font(fontString, size)
 	local font, shadow, lineSize = Setting("font"), Setting("fontShadow"), tonumber(Setting("fontSize")) or 0
-	API.ApplyFont(fontString, {
-		font = font ~= "global" and font or nil,
-		size = lineSize > 0 and math.max(6, size + lineSize - 12) or size,
-		shadow = shadow ~= "global" and shadow or nil,
-		color = false,
-	})
+	font = font ~= "global" and font or nil
+	size = lineSize > 0 and math.max(6, size + lineSize - 12) or size
+	shadow = shadow ~= "global" and shadow or nil
+	-- (Already so: nothing to do. Rows are drawn again as the list scrolls.)
+	if fontString.ltFont == font and fontString.ltSize == size and fontString.ltShadow == shadow and fontString.ltFontSet then
+		return
+	end
+	fontString.ltFont, fontString.ltSize, fontString.ltShadow, fontString.ltFontSet = font, size, shadow, true
+	API.ApplyFont(fontString, { font = font, size = size, shadow = shadow, color = false })
 end
 
 local function Render() end -- below
@@ -222,8 +225,9 @@ local totals = { money = 0, value = 0, items = 0, dirty = true }
 -- something changes: drawing again as the list scrolls reuses them.)
 function ns.Totals()
 	local entries = ns.Entries()
-	if totals.dirty or totals.of ~= entries then
-		totals.dirty, totals.of = false, entries
+	local version = ns.ValuesVersion and ns.ValuesVersion()
+	if totals.dirty or totals.of ~= entries or totals.version ~= version then
+		totals.dirty, totals.of, totals.version = false, entries, version
 		totals.money, totals.value, totals.items = 0, 0, 0
 		for _, entry in ipairs(ns.Entries()) do
 			totals.money = totals.money + (entry.money or 0)

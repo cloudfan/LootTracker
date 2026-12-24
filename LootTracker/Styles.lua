@@ -60,12 +60,15 @@ end
 -- its own font and shadow for "global" (the Default choice).
 function ns.StyleFont(fontString, size, font, shadow)
 	local chosen, chosenShadow, lineSize = Setting("font"), Setting("fontShadow"), tonumber(Setting("fontSize")) or 0
-	API.ApplyFont(fontString, {
-		font = chosen ~= "global" and chosen or font,
-		size = lineSize > 0 and math.max(6, size + lineSize - 12) or size,
-		shadow = chosenShadow ~= "global" and chosenShadow or shadow,
-		color = false,
-	})
+	font = chosen ~= "global" and chosen or font
+	size = lineSize > 0 and math.max(6, size + lineSize - 12) or size
+	shadow = chosenShadow ~= "global" and chosenShadow or shadow
+	-- (Already so: nothing to do. Rows are drawn again as the list scrolls.)
+	if fontString.ltFont == font and fontString.ltSize == size and fontString.ltShadow == shadow and fontString.ltFontSet then
+		return
+	end
+	fontString.ltFont, fontString.ltSize, fontString.ltShadow, fontString.ltFontSet = font, size, shadow, true
+	API.ApplyFont(fontString, { font = font, size = size, shadow = shadow, color = false })
 end
 
 -- A plain colored texture.

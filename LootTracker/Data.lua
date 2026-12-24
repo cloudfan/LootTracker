@@ -72,52 +72,88 @@ end
 local SUFFIX = { skinning = " (Skinning)", pickpocket = " (Pickpocketing)" }
 local KILLS = { creature = true }
 
--- Where a record goes in the view, and the name it shows under.
+-- Where a record goes in the view, and the name it shows under. (No table
+-- made: it runs for every record at every rebuild.)
 local function Place(record)
-	local kind, id = record.kind, record.id
+	local kind, id, name = record.kind, record.id, record.name
 	if kind == "creature" or kind == "skinning" or kind == "pickpocket" then
 		-- The name learned for its ID, else "Creature <id>" until it is.
-		local name = ns.CreatureName and ns.CreatureName(id, record.name)
-		record = { kind = kind, id = id, name = name or ("Creature " .. tostring(id)) }
+		name = ns.CreatureName and ns.CreatureName(id, name) or ("Creature " .. tostring(id))
 	elseif (kind == "chest" or kind == "node") and type(id) == "number" then
 		-- The name learned for the object's ID, over a placeholder.
-		local recorded = record.name
-		if not recorded or recorded:find("^Chest %d+$") or recorded:find("^Node %d+$") then
-			local name = ns.ObjectName and ns.ObjectName(id)
-			if name then
-				record = { kind = kind, id = id, name = name }
-			end
+		if not name or name:find("^Chest %d+$") or name:find("^Node %d+$") then
+			name = ns.ObjectName and ns.ObjectName(id) or name
 		end
 	end
 	if kind == "skinning" or kind == "pickpocket" then
 		local merge = Setting(kind == "skinning" and "skinningMerge" or "pickpocketMerge")
 		if merge then
-			return "creature:" .. tostring(id), record.name, "creature"
+			return "creature:" .. tostring(id), name, "creature"
 		end
-		return kind .. ":" .. tostring(id), (record.name or "?") .. SUFFIX[kind], kind
+		return kind .. ":" .. tostring(id), (name or "?") .. SUFFIX[kind], kind
 	elseif kind == "fishing" then
 		if record.school and Setting("fishingGrouping") == "separated" then
 			return "school:" .. record.school, record.school, kind
 		end
 		return "fishing:" .. (record.zone or "?"), "Fishing: " .. (record.zone or "?"), kind
 	end
-	return kind .. ":" .. tostring(id), record.name or "?", kind
+	return kind .. ":" .. tostring(id), name or "?", kind
 end
 
+-- Entries and their items are kept from one rebuild to the next (pool, by
+-- entry key; an entry's byKey, by item): a rebuild resets and refills them
+-- instead of making thousands of new tables. A rebuild runs at every loot;
+-- making them anew made megabytes of garbage each time (2.5.1), which the
+-- game's memory count showed climbing to hundreds of megabytes before the
+-- collector caught up. build: this rebuild's number; whatever it did not
+-- touch is let go at its end.
+local pool, build = {}, 0
+
 local function NewEntry(key, name, kind, record)
-	return { key = key, name = name, kind = kind, id = record.id, count = 0, money = 0, items = {}, byKey = {}, last = 0 }
+	local entry = pool[key]
+	if not entry then
+		entry = { key = key, items = {}, byKey = {} }
+		pool[key] = entry
+	end
+	entry.name, entry.kind, entry.id = name, kind, record.id
+	entry.count, entry.money, entry.last, entry.event = 0, 0, 0, nil
+	for i = #entry.items, 1, -1 do
+		entry.items[i] = nil
+	end
+	entry.build = build
+	return entry
 end
 
 local function AddItem(entry, item, when)
 	local key = ns.ItemID(item.link) or item.link or item.name
 	local have = entry.byKey[key]
 	if not have then
-		have = { link = item.link, name = item.name, icon = item.icon, quality = item.quality, count = 0, last = 0 }
+		have = {}
 		entry.byKey[key] = have
+	end
+	if have.build ~= build then
+		have.build = build
+		have.link, have.name, have.icon, have.quality = item.link, item.name, item.icon, item.quality
+		have.count, have.last = 0, 0
 		entry.items[#entry.items + 1] = have
 	end
 	have.count = have.count + item.count
 	have.last = math.max(have.last, when or item.last or 0)
+end
+
+-- After a rebuild: what it did not touch is let go.
+local function Prune()
+	for key, entry in pairs(pool) do
+		if entry.build ~= build then
+			pool[key] = nil
+		else
+			for itemKey, have in pairs(entry.byKey) do
+				if have.build ~= build then
+					entry.byKey[itemKey] = nil
+				end
+			end
+		end
+	end
 end
 
 local SortView -- below, once item values can be read
@@ -151,6 +187,8 @@ local function BuildEntries()
 	if not db then
 		return entries
 	end
+	build = build + 1
+	ns.rebuilds = (ns.rebuilds or 0) + 1
 	if Setting("grouping") == "individual" then
 		for i = #db.events, 1, -1 do
 			local event = db.events[i]
@@ -165,16 +203,15 @@ local function BuildEntries()
 			entries[#entries + 1] = entry
 			end
 		end
+		Prune()
 		SortView(entries, true)
 		return entries
 	end
-	local byKey = {}
 	for _, record in pairs(ScopeTotals(db)) do
 		local key, name, kind = Place(record)
-		local entry = byKey[key]
-		if not entry then
+		local entry = pool[key]
+		if not (entry and entry.build == build) then
 			entry = NewEntry(key, name, kind, record)
-			byKey[key] = entry
 			entries[#entries + 1] = entry
 		end
 		if record.kind == entry.kind or not (record.kind == "skinning" or record.kind == "pickpocket") then
@@ -186,16 +223,21 @@ local function BuildEntries()
 			AddItem(entry, item)
 		end
 	end
+	Prune()
 	SortView(entries)
 	return entries
 end
 
 -- The entries, kept until something they are made of changes: the loot
 -- (LootTrackerChanged: every loot, a learned name, a new session or
--- instance run, a deletion, a reset, a browsed price), a scan
--- (LootTrackerScan) or a setting (SettingChanged). Building them reads
--- every record and sorts them; a window drawing them (and its header
--- counting them) asks many times in a row. Read only: callers never change them.
+-- instance run, a deletion, a reset, a browsed price) or a setting that
+-- shapes them (ENTRY_KEYS). Prices (LootTrackerScan: a scan, browsing,
+-- Auctionator's updates; VALUE_KEYS) change only the values, which windows
+-- read as they draw, and the order where it is by value: they rebuild the
+-- entries only then. Any other setting (the window's place, its style, its
+-- fonts...) leaves them. ns.ValuesVersion() goes up whenever values may have
+-- changed, for what adds them up (the totals). Read only: callers never
+-- change them.
 local cached
 function ns.Entries()
 	if not ns.db then
@@ -207,12 +249,41 @@ function ns.Entries()
 	return cached
 end
 
+local ENTRY_KEYS = {
+	grouping = true, scope = true, itemSort = true, entrySort = true,
+	skinningMerge = true, pickpocketMerge = true, fishingGrouping = true,
+}
+local VALUE_KEYS = { itemValue = true, valueFallback = true, priceSource = true }
+
+local valuesVersion = 0
+function ns.ValuesVersion()
+	return valuesVersion
+end
+
 local function Forget()
 	cached = nil
+	valuesVersion = valuesVersion + 1
 end
+
+local function PricesChanged()
+	valuesVersion = valuesVersion + 1
+	if Setting("entrySort") == "value" or Setting("itemSort") == "value" then
+		cached = nil
+	end
+end
+
 API.Listen("LootTrackerChanged", Forget)
-API.Listen("LootTrackerScan", Forget)
-API.Listen("SettingChanged", Forget)
+API.Listen("LootTrackerScan", PricesChanged)
+API.Listen("SettingChanged", function(section, key)
+	if section ~= S then
+		return
+	end
+	if key == nil or ENTRY_KEYS[key] then
+		Forget()
+	elseif VALUE_KEYS[key] then
+		PricesChanged()
+	end
+end)
 
 -- Deleting an entry (its X): grouped, every record and event it is made of,
 -- in every scope; per loot, that one loot, taken out of the totals too.
@@ -314,6 +385,35 @@ end
 -- The items of each source as Item Sort says (Quality, Newest, Value), then
 -- the sources as Source Sort says (Newest, Value). Per loot, sources stay
 -- newest first unless sorted by value.
+-- (The comparators made once: a sort per source runs at every rebuild.)
+local function ByItemValue(a, b)
+	if a.sortValue ~= b.sortValue then
+		return a.sortValue > b.sortValue
+	end
+	return QUALITY_ORDER(a, b)
+end
+
+local function ByItemNewest(a, b)
+	if (a.last or 0) ~= (b.last or 0) then
+		return (a.last or 0) > (b.last or 0)
+	end
+	return QUALITY_ORDER(a, b)
+end
+
+local function ByEntryValue(a, b)
+	if a.sortValue ~= b.sortValue then
+		return a.sortValue > b.sortValue
+	end
+	return a.last > b.last
+end
+
+local function ByEntryNewest(a, b)
+	if a.last ~= b.last then
+		return a.last > b.last
+	end
+	return a.name < b.name
+end
+
 SortView = function(entries, perLoot)
 	local itemSort = Setting("itemSort")
 	for _, entry in ipairs(entries) do
@@ -321,19 +421,9 @@ SortView = function(entries, perLoot)
 			for _, item in ipairs(entry.items) do
 				item.sortValue = ItemValue(item)
 			end
-			table.sort(entry.items, function(a, b)
-				if a.sortValue ~= b.sortValue then
-					return a.sortValue > b.sortValue
-				end
-				return QUALITY_ORDER(a, b)
-			end)
+			table.sort(entry.items, ByItemValue)
 		elseif itemSort == "newest" then
-			table.sort(entry.items, function(a, b)
-				if (a.last or 0) ~= (b.last or 0) then
-					return (a.last or 0) > (b.last or 0)
-				end
-				return QUALITY_ORDER(a, b)
-			end)
+			table.sort(entry.items, ByItemNewest)
 		else
 			table.sort(entry.items, QUALITY_ORDER)
 		end
@@ -342,19 +432,9 @@ SortView = function(entries, perLoot)
 		for _, entry in ipairs(entries) do
 			entry.sortValue = Value(entry)
 		end
-		table.sort(entries, function(a, b)
-			if a.sortValue ~= b.sortValue then
-				return a.sortValue > b.sortValue
-			end
-			return a.last > b.last
-		end)
+		table.sort(entries, ByEntryValue)
 	elseif not perLoot then
-		table.sort(entries, function(a, b)
-			if a.last ~= b.last then
-				return a.last > b.last
-			end
-			return a.name < b.name
-		end)
+		table.sort(entries, ByEntryNewest)
 	end
 end
 

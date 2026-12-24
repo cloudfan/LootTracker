@@ -264,7 +264,9 @@ local function Render(frame, entries, width)
 		end
 		y = y + TITLE
 		if not ns.Folded(entry.key) then
-			if (entry.money or 0) > 0 then
+			if (entry.money or 0) > 0 and not InView(LINE) then
+				y = y + LINE -- (out of view: its room only)
+			elseif (entry.money or 0) > 0 then
 				local line = Objective(title, function()
 					return "- " .. ns.FullValue(entry.money)
 				end, NORMAL, true)
@@ -298,20 +300,25 @@ local function Render(frame, entries, width)
 				y = y + #entry.items * LINE
 			else
 				for _, item in ipairs(entry.items) do
-					local plain = (item.quality or 1) <= 1
-					local color = NORMAL
-					if (item.quality or 1) == 0 or not plain then
-						local r, g, b = ns.QualityColor(item.quality)
-						color = { r, g, b }
-					end
-					local line = Objective(title, function()
-						return ("- %d %s"):format(item.count or 1, ns.ItemName(item))
-					end, color, plain and (item.quality or 1) == 1, function()
-						local itemValue = showValue and ns.ItemValue(item) or 0
-						return itemValue > 0 and ns.ShortValue(itemValue) or nil
-					end)
-					if line then
-						line.link, line.itemCount, line.money = item.link, item.count, nil
+					if not InView(LINE) then
+						-- (out of view: its room only, nothing made for it)
+						y = y + LINE
+					else
+						local plain = (item.quality or 1) <= 1
+						local color = NORMAL
+						if (item.quality or 1) == 0 or not plain then
+							local r, g, b = ns.QualityColor(item.quality)
+							color = { r, g, b }
+						end
+						local line = Objective(title, function()
+							return ("- %d %s"):format(item.count or 1, ns.ItemName(item))
+						end, color, plain and (item.quality or 1) == 1, function()
+							local itemValue = showValue and ns.ItemValue(item) or 0
+							return itemValue > 0 and ns.ShortValue(itemValue) or nil
+						end)
+						if line then
+							line.link, line.itemCount, line.money = item.link, item.count, nil
+						end
 					end
 				end
 			end
