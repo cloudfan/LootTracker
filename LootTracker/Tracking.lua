@@ -347,13 +347,23 @@ function ns.SellPrice(link)
 	return price
 end
 
+-- An item we asked for has loaded: its sell price is known now. Only ours
+-- (requested, once each): the game sends this event for every item anything
+-- loads (bags, tooltips, the auction house, other addons: an auction scan
+-- loads thousands), and reacting to all of them rebuilt the list up to
+-- three times a second. A price changes values only, not the list:
+-- LootTrackerValues (Data.lua: as a price update), not Changed.
 local loadPending = false
-API.On("ITEM_DATA_LOAD_RESULT", function()
+API.On("ITEM_DATA_LOAD_RESULT", function(_, itemID)
+	if requested[itemID] ~= true then
+		return
+	end
+	requested[itemID] = "loaded"
 	if not loadPending then
 		loadPending = true
 		C_Timer.After(0.3, function()
 			loadPending = false
-			Changed()
+			API.Fire("LootTrackerValues")
 		end)
 	end
 end)

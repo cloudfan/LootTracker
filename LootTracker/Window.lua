@@ -712,6 +712,7 @@ API.Listen("SettingChanged", function(section)
 end)
 API.Listen("LootTrackerChanged", RenderSoon)
 API.Listen("LootTrackerScan", RenderSoon)
+API.Listen("LootTrackerValues", RenderSoon)
 API.Listen("StandDown", function()
 	if frame then
 		frame:Hide()

@@ -492,6 +492,7 @@ API.Listen("SettingChanged", function(section)
 end)
 API.Listen("LootTrackerChanged", RenderSoon)
 API.Listen("LootTrackerScan", RenderSoon)
+API.Listen("LootTrackerValues", RenderSoon)
 API.Listen("StandDown", function()
 	for _, key in ipairs(order) do
 		if styles[key].frame then

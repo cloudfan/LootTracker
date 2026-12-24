@@ -274,6 +274,7 @@ end
 
 API.Listen("LootTrackerChanged", Forget)
 API.Listen("LootTrackerScan", PricesChanged)
+API.Listen("LootTrackerValues", PricesChanged)
 API.Listen("SettingChanged", function(section, key)
 	if section ~= S then
 		return

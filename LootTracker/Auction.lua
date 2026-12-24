@@ -184,8 +184,9 @@ local function Read()
 		scanning = false
 		reading = false
 		API.Print(("auction house scanned: %d auctions, lowest prices for %d items."):format(total, items))
+		-- (Prices only: LootTrackerScan updates the values; the list itself
+		-- did not change, so no LootTrackerChanged and no rebuild.)
 		API.Fire("LootTrackerScan")
-		API.Fire("LootTrackerChanged")
 	end
 	Step()
 end
@@ -261,7 +262,8 @@ local function Changed()
 	changedSoon = true
 	C_Timer.After(0.5, function()
 		changedSoon = false
-		API.Fire("LootTrackerChanged")
+		-- (Browsed prices change values, not the list: no rebuild.)
+		API.Fire("LootTrackerValues")
 	end)
 end
 
