@@ -14,6 +14,10 @@ A World of Warcraft: Forever addon (`## Interface: 16001`, Lua 5.1), also listed
 - `LootTracker/Media/PortraitRing.tga`: Pillars UI's portrait ring (unused since the FlareUI style took FlareUI's own).
 - `LootTracker/Media/FlareUI-Frames.tga`, `FlareUI-Filter.tga`, `FlareUI-Settings.tga`, `FlareUI-Ring.tga`: from malkkav/FlareUI. Its own art, under its MIT License (kept beside them in `FlareUI-LICENSE.txt`): the frame border (`Media/Borders/FlareUI-Frames.tga`, a backdrop edge file, drawn at 16 px, tinted its bronze #A67D45), its tracker's filter funnel (`Media/Icons/QTFilter.tga`) and its gear (`Media/Icons/DMSettings.tga`), 24 px icons drawn at 14 px in struck bronze as its `ns.BronzeIcon`. The ring (`Media/Frames/Ring.tga`, filling pixels 62 to 193 of 256) is Blizzard's WoW Forever unit frame art as FlareUI cut it out, not FlareUI's (its `LICENSES/README.txt`). The README credits them.
 
+## Node groups
+
+- Resource nodes merged into one entry, by the owner's choice: by ID at recording (`NODE_GROUPS` in `Tracking.lua`: Copper Vein, Peacebloom), or by English name (`NODE_NAME_GROUPS`, `ns.NodeGroup`: the Small, Rich, Ooze Covered and Ooze Covered Rich Thorium Veins as Thorium Vein), at recording and in `Data.lua`'s `Place`, so loot recorded under a node's own ID shows merged too. Add a merge to `NODE_NAME_GROUPS` unless the IDs are known.
+
 ## Rules
 
 - No combat log, no `GetSpellInfo` / `GetItemInfo` (vendor value is `C_Item.GetItemInfo`'s sell price). Guard secret values with `API.IsSecret` / `API.Plain`.

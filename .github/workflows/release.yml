@@ -84,6 +84,8 @@ jobs:
 
           Unzip into World of Warcraft\\_forever_\\Interface\\AddOns\\ (Forever; _classic_beta_ for Forever Beta) or World of Warcraft\\_retail_\\Interface\\AddOns\\ (Midnight) so you have AddOns\\LootTracker\\LootTracker.toc, then restart the client. It stays off while CRPGui's or Pillars UI's Loot Tracker module is on.
 
+          2.5.4: the Small, Rich, Ooze Covered and Ooze Covered Rich Thorium Veins merged into one Thorium Vein, loot gathered before included.
+
           2.5.3: with Auctionator as the price source, Loot Tracker only relays its prices: no copy of them kept, no fallback to its own prices, and its own scanning, price learning and Scan button pause until Loot Tracker is chosen again.
 
           2.5.2: the loot list rebuilds only when the loot changes: it rebuilt every time any item's data loaded in the game (bags, tooltips, Auctionator's scans: up to three times a second), and on every browsed or scanned price.

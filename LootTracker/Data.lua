@@ -85,6 +85,14 @@ local function Place(record)
 			name = ns.ObjectName and ns.ObjectName(id) or name
 		end
 	end
+	-- A node of a merged kind (Small, Rich and Ooze Covered Thorium Veins...):
+	-- its group's one entry, loot recorded under its own ID included.
+	if kind == "node" then
+		local group = ns.NodeGroup and ns.NodeGroup(name)
+		if group then
+			return "node:" .. group, group, kind
+		end
+	end
 	if kind == "skinning" or kind == "pickpocket" then
 		local merge = Setting(kind == "skinning" and "skinningMerge" or "pickpocketMerge")
 		if merge then

@@ -39,6 +39,21 @@ local NODE_GROUPS = {
 }
 ns.NODE_GROUPS = NODE_GROUPS
 
+-- Resource nodes merged by name (one node's every kind, by the owner's
+-- choice): by name, so every spawn's ID is covered, and loot already
+-- recorded under a node's own ID shows merged too (Data.lua's Place asks
+-- ns.NodeGroup). English names: other clients' names keep their nodes apart.
+local NODE_NAME_GROUPS = {
+	["Small Thorium Vein"] = "Thorium Vein",
+	["Rich Thorium Vein"] = "Thorium Vein",
+	["Ooze Covered Thorium Vein"] = "Thorium Vein",
+	["Ooze Covered Rich Thorium Vein"] = "Thorium Vein",
+}
+
+function ns.NodeGroup(name)
+	return name and NODE_NAME_GROUPS[name] or nil
+end
+
 local function Setting(key)
 	return API.Get(S, key)
 end
@@ -745,7 +760,8 @@ local function Classify(guid, fishing, cast)
 			if name and not NODE_GROUPS[id] then
 				RememberObject(id, name)
 			end
-			return "node", NODE_GROUPS[id] or id, name or ("Node " .. tostring(id))
+			local group = NODE_GROUPS[id] or ns.NodeGroup(name)
+			return "node", group or id, group or name or ("Node " .. tostring(id))
 		end
 		if not Setting("trackChests") then
 			return nil
