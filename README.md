@@ -56,7 +56,7 @@ Options > AddOns > Loot Tracker, or `/lt`. A row per setting, as the game's own 
 | Tracking | Creatures, Chests, Lockboxes, Disenchanting, Resource Nodes, Fishing | On | What is tracked. Disenchanting's loot goes into one Disenchanted row. |
 | Tracking | Skinning / Pickpocketing Under the Creature | Off | Into the creature's row instead of a row of their own. |
 | Tracking | Skinning in One Row | Off | Every creature's skinning loot in one Skinning row (over Skinning Under the Creature), loot skinned before included. |
-| Tracking | Mining in One Row, Herbalism in One Row | Off | Every mining node in one Mining Node row; every herb in one Herbalism Node row; loot gathered before included. |
+| Tracking | Mining in One Row, Herbalism in One Row | Off | Every mining node in one Mining row; every herb in one Herbalism Node row; loot gathered before included. |
 | Tracking | Fishing Rows | By Zone | By Zone, or By School. |
 | Data | Export, Export Names |  | The rows the window shows as text to copy; the learned creature and object names. |
 | Data | Reset Loot, Reset Settings |  | Forget everything tracked on this character; every setting back to its default (both ask first). |

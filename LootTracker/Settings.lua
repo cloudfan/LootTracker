@@ -567,7 +567,7 @@ Checkbox("Chests", "trackChests", "Chests and other containers in the world.")
 Checkbox("Lockboxes", "trackLockboxes", "Lockboxes and other containers opened from your bags.")
 Checkbox("Disenchanting", "trackDisenchant", "What disenchanting gives, in one Disenchanted row.")
 Checkbox("Resource Nodes", "trackNodes", "Mining and herbalism nodes. Every gathering counts, so an ore vein gives several loots.")
-Checkbox("Mining in One Row", "mergeMining", "Every mining node's loot in one Mining Node row, loot gathered before included.", Off("trackNodes"))
+Checkbox("Mining in One Row", "mergeMining", "Every mining node's loot in one Mining row, loot gathered before included.", Off("trackNodes"))
 Checkbox("Herbalism in One Row", "mergeHerbs", "Every herb's loot in one Herbalism Node row, loot gathered before included.", Off("trackNodes"))
 Checkbox("Fishing", "trackFishing", "What you fish up.")
 Dropdown("Fishing Rows", "fishingGrouping", Items({
