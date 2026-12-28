@@ -15,6 +15,9 @@ local DEFAULTS = {
 	trackCreatures = true,
 	skinningMerge = false,       -- skinning loot in the creature's own entry
 	pickpocketMerge = false,     -- pickpocketing loot in the creature's own entry
+	mergeMining = false,         -- every mining node in one Mining Node entry
+	mergeHerbs = false,          -- every herb in one Herbalism Node entry
+	mergeSkinning = false,       -- every creature's skinning in one Skinning entry (over skinningMerge)
 	trackChests = true,
 	trackLockboxes = true,
 	trackDisenchant = true,      -- disenchanting's loot, in one "Disenchanted" entry
@@ -72,8 +75,23 @@ end
 local SUFFIX = { skinning = " (Skinning)", pickpocket = " (Pickpocketing)" }
 local KILLS = { creature = true }
 
--- Where a record goes in the view, and the name it shows under. (No table
--- made: it runs for every record at every rebuild.)
+-- A node's trade: "mining" or "herbalism". Recorded with its loot since
+-- 2.6.0 (the gathering cast's); before that, told by its name: veins and
+-- deposits are mined, every other gathered node is an herb.
+local function NodeTrade(record, name)
+	if record.trade then
+		return record.trade
+	end
+	if name and (name:find("Vein$") or name:find("Deposit$")) then
+		return "mining"
+	end
+	return "herbalism"
+end
+
+-- Where a record goes in the view, and the name it shows under; a fourth
+-- value, true, for a merged entry of many sources (Mining / Herbalism /
+-- Skinning in One Row: no one source's ID). (No table made: it runs for
+-- every record at every rebuild.)
 local function Place(record)
 	local kind, id, name = record.kind, record.id, record.name
 	if kind == "creature" or kind == "skinning" or kind == "pickpocket" then
@@ -84,6 +102,18 @@ local function Place(record)
 		if not name or name:find("^Chest %d+$") or name:find("^Node %d+$") then
 			name = ns.ObjectName and ns.ObjectName(id) or name
 		end
+	end
+	-- Every mining node, every herb, every skinning in one entry each (the
+	-- settings), loot recorded before included.
+	if kind == "node" then
+		local trade = NodeTrade(record, name)
+		if trade == "mining" and Setting("mergeMining") then
+			return "node:Mining", "Mining Node", kind, true
+		elseif trade == "herbalism" and Setting("mergeHerbs") then
+			return "herb:Herbalism", "Herbalism Node", "herb", true
+		end
+	elseif kind == "skinning" and Setting("mergeSkinning") then
+		return "skinning:all", "Skinning", kind, true
 	end
 	-- A node of a merged kind (Small, Rich and Ooze Covered Thorium Veins...):
 	-- its group's one entry, loot recorded under its own ID included.
@@ -201,8 +231,11 @@ local function BuildEntries()
 		for i = #db.events, 1, -1 do
 			local event = db.events[i]
 			if InScope(db, event) then
-			local key, name, kind = Place(event)
+			local key, name, kind, merged = Place(event)
 			local entry = NewEntry(key .. "#" .. i, name, kind, event)
+			if merged then
+				entry.id = nil
+			end
 			entry.event = event
 			entry.money, entry.last = event.money, event.time or 0
 			for _, item in ipairs(event.items) do
@@ -216,10 +249,13 @@ local function BuildEntries()
 		return entries
 	end
 	for _, record in pairs(ScopeTotals(db)) do
-		local key, name, kind = Place(record)
+		local key, name, kind, merged = Place(record)
 		local entry = pool[key]
 		if not (entry and entry.build == build) then
 			entry = NewEntry(key, name, kind, record)
+			if merged then
+				entry.id = nil -- (many sources: no one ID, no portrait)
+			end
 			entries[#entries + 1] = entry
 		end
 		if record.kind == entry.kind or not (record.kind == "skinning" or record.kind == "pickpocket") then
@@ -260,6 +296,7 @@ end
 local ENTRY_KEYS = {
 	grouping = true, scope = true, itemSort = true, entrySort = true,
 	skinningMerge = true, pickpocketMerge = true, fishingGrouping = true,
+	mergeMining = true, mergeHerbs = true, mergeSkinning = true,
 }
 local VALUE_KEYS = { itemValue = true, valueFallback = true, priceSource = true }
 
@@ -652,6 +689,7 @@ end
 local PORTRAIT_ICONS = {
 	chest = [[Interface\Icons\INV_Box_01]],
 	node = [[Interface\Icons\Trade_Mining]],
+	herb = [[Interface\Icons\Trade_Herbalism]],
 	fishing = [[Interface\Icons\Trade_Fishing]],
 	skinning = [[Interface\Icons\INV_Misc_Pelt_Wolf_01]],
 	pickpocket = [[Interface\Icons\INV_Misc_Bag_11]],

@@ -558,12 +558,17 @@ Checkbox("Price Age", "tooltipScanAge", "How long ago the price was seen.", Off(
 Header("Tracking")
 Checkbox("Only What You Receive", "confirmLoot", "Items count once the game says you received them, and gold once it reaches your bags, so lost rolls and other players' shares never count.")
 Checkbox("Creatures", "trackCreatures", "Loot from corpses.")
-Checkbox("Skinning Under the Creature", "skinningMerge", "Skinning loot goes into the creature's row instead of a row of its own.", Off("trackCreatures"))
+Checkbox("Skinning in One Row", "mergeSkinning", "Every creature's skinning loot in one Skinning row, loot skinned before included.", Off("trackCreatures"))
+Checkbox("Skinning Under the Creature", "skinningMerge", "Skinning loot goes into the creature's row instead of a row of its own. Not with Skinning in One Row.", function()
+	return not Get("trackCreatures") or Get("mergeSkinning")
+end)
 Checkbox("Pickpocketing Under the Creature", "pickpocketMerge", "Pickpocketing loot goes into the creature's row instead of a row of its own.", Off("trackCreatures"))
 Checkbox("Chests", "trackChests", "Chests and other containers in the world.")
 Checkbox("Lockboxes", "trackLockboxes", "Lockboxes and other containers opened from your bags.")
 Checkbox("Disenchanting", "trackDisenchant", "What disenchanting gives, in one Disenchanted row.")
 Checkbox("Resource Nodes", "trackNodes", "Mining and herbalism nodes. Every gathering counts, so an ore vein gives several loots.")
+Checkbox("Mining in One Row", "mergeMining", "Every mining node's loot in one Mining Node row, loot gathered before included.", Off("trackNodes"))
+Checkbox("Herbalism in One Row", "mergeHerbs", "Every herb's loot in one Herbalism Node row, loot gathered before included.", Off("trackNodes"))
 Checkbox("Fishing", "trackFishing", "What you fish up.")
 Dropdown("Fishing Rows", "fishingGrouping", Items({
 	{ value = "zone", label = "By Zone" },

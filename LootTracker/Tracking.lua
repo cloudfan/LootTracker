@@ -287,13 +287,15 @@ end
 -- The last profession cast (by its name), and the last item used from the
 -- bags (a lockbox about to open).
 
-local lastCast -- { kind, time }
+local lastCast -- { kind, time, trade }
+-- (A gathering's trade: "mining" or "herbalism", kept on node loot, for
+-- Mining / Herbalism in One Row.)
 local CASTS = {
 	{ "skinning", "skinning" },
 	{ "pick pocket", "pickpocket" },
-	{ "mining", "gather" },
-	{ "herb gathering", "gather" },
-	{ "herbalism", "gather" },
+	{ "mining", "gather", "mining" },
+	{ "herb gathering", "gather", "herbalism" },
+	{ "herbalism", "gather", "herbalism" },
 	{ "opening", "opening" },
 	{ "pick lock", "opening" },
 	{ "fishing", "fishing" },
@@ -314,7 +316,7 @@ API.OnPlayer("UNIT_SPELLCAST_SUCCEEDED", function(_, _, _, spellID)
 	name = name:lower()
 	for _, cast in ipairs(CASTS) do
 		if name:find(cast[1], 1, true) then
-			lastCast = { kind = cast[2], time = GetTime() }
+			lastCast = { kind = cast[2], time = GetTime(), trade = cast[3] }
 			return
 		end
 	end
@@ -322,7 +324,7 @@ end)
 
 local function RecentCast()
 	if lastCast and GetTime() - lastCast.time <= CAST_WINDOW then
-		return lastCast.kind
+		return lastCast.kind, lastCast.trade
 	end
 end
 
@@ -417,6 +419,7 @@ local function AddTo(totals, event)
 		totals[key] = total
 	end
 	total.name = event.name or total.name
+	total.trade = event.trade or total.trade
 	total.count = total.count + 1
 	total.money = total.money + event.money
 	total.last = event.time
@@ -818,7 +821,7 @@ local function OnLootOpened()
 		return
 	end
 	local fishing = IsFishingLoot and Plain(IsFishingLoot()) or false
-	local cast = RecentCast()
+	local cast, trade = RecentCast()
 	local buckets, order = {}, {}
 	local function Bucket(guid)
 		local bucket = buckets[guid]
@@ -882,6 +885,7 @@ local function OnLootOpened()
 			end
 			local event = {
 				kind = kind, id = id, name = sourceName, school = school,
+				trade = kind == "node" and trade or nil,
 				zone = kind == "fishing" and Zone() or nil,
 				money = money, items = items, time = now,
 			}

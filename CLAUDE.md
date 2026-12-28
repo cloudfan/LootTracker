@@ -17,6 +17,7 @@ A World of Warcraft: Forever addon (`## Interface: 16001`, Lua 5.1), also listed
 ## Node groups
 
 - Resource nodes merged into one entry, by the owner's choice: by ID at recording (`NODE_GROUPS` in `Tracking.lua`: Copper Vein, Peacebloom), or by English name (`NODE_NAME_GROUPS`, `ns.NodeGroup`: the Small, Rich, Ooze Covered and Ooze Covered Rich Thorium Veins as Thorium Vein), at recording and in `Data.lua`'s `Place`, so loot recorded under a node's own ID shows merged too. Add a merge to `NODE_NAME_GROUPS` unless the IDs are known.
+- Mining / Herbalism / Skinning in One Row (settings `mergeMining`, `mergeHerbs`, `mergeSkinning`, in `ENTRY_KEYS`): `Place` puts every mining node in `node:Mining` ("Mining Node"), every herb in `herb:Herbalism` ("Herbalism Node", kind `herb`, its icon Trade_Herbalism), every skinning in `skinning:all` ("Skinning", over `skinningMerge`); merged entries have no ID (no portrait). A node's trade is recorded since 2.6.0 (`trade` on the event and its total, from the gathering cast: Mining, or Herb Gathering / Herbalism); before, `NodeTrade` tells it by name (a name ending in Vein or Deposit is mined, any other node is an herb).
 
 ## Rules
 
