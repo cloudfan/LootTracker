@@ -456,6 +456,7 @@ Dropdown("Show", "scope", Items({
 	{ value = "session", label = "This Session" },
 	{ value = "instance", label = "This Instance" },
 }), "What the window counts: everything on this character, this login (a reload keeps it going), or the current instance run.")
+Checkbox("Session Timer", "sessionTimer", "While the window shows This Session: how long the session has run and its value per hour. The title bar menu pauses it. Not in the RuneLite style.", StyleIsNot("blizzard", "quest", "flare"))
 Checkbox("Lock Window", "locked", "Stops the window from being moved or resized. The lock in its title bar does the same.")
 Checkbox("Creature Portraits", "portraits", "A small 3D model of each creature beside its name. Loot History style only.", StyleIsNot("blizzard"))
 Dropdown("Minimize Toward", "minimizeTo", Items({
@@ -580,6 +581,14 @@ Checkbox("Condense Loot Messages", "condenseChat", "One chat line for what you l
 
 Header("Data")
 Buttons({
+	{ "New Session...", function()
+		StaticPopup_Show("LOOTTRACKER_NEW_SESSION")
+	end, "Starts This Session over, its timer too. What you looted stays in the all-time totals. It asks first." },
+	{ "Pause Timer", function()
+		ns.ToggleTimer()
+	end, "Pauses the session timer, or starts it again." },
+})
+Buttons({
 	{ "Export", function()
 		ns.Export()
 	end, "The rows the window shows, as plain text to copy." },
@@ -678,6 +687,10 @@ SlashCmdList.LOOTTRACKER = function(msg)
 			update()
 			API.Print(("memory %.1f MB, list rebuilt %d times since login."):format((get(addonName) or 0) / 1024, ns.rebuilds or 0))
 		end
+	elseif command == "new" or command == "newsession" then
+		StaticPopup_Show("LOOTTRACKER_NEW_SESSION")
+	elseif command == "pause" then
+		ns.ToggleTimer()
 	elseif command == "export" then
 		ns.Export()
 	elseif command == "scan" then

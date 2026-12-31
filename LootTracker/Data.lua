@@ -49,6 +49,7 @@ local DEFAULTS = {
 	iconValue = false,           -- Icons view: the stack's auction value on each icon
 	valueShort = true,           -- values in short form (12g, 34s, 56c)
 	moneyFormat = "style",       -- gold values: "style" (as each style shows them), "coins" (with the coin icons, as the total) or "decimal" (G.S.C, each part in its coin's color)
+	sessionTimer = true,         -- This Session: how long the session has run and its value per hour (Session.lua)
 	minimizeTo = "top",          -- a minimized window (Quest Tracker, FlareUI): its header at the "top" or the "bottom" of where the window was
 	itemSort = "quality",        -- a source's items: "quality", "newest" or "value"
 	entrySort = "newest",        -- the sources: "newest" or "value"

@@ -391,6 +391,9 @@ local function Build()
 	footer.label:SetText("Total")
 	footer.value = footer:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 	footer.value:SetPoint("RIGHT", -(PAD - HEADER_INSET), 0)
+	footer.timer = footer:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	footer.timer:SetPoint("LEFT", footer.label, "RIGHT", 8, 0)
+	ns.TimerString("flare", footer.timer)
 	frame.footer = footer
 
 	-- The list 14 px in from both sides, 10 px under the header; the scroll
@@ -443,6 +446,8 @@ local function RenderHeader(frame)
 	ns.StyleFont(footer.label, 11)
 	ns.StyleFont(footer.value, 11)
 	Color(footer.label, SECTION)
+	ns.StyleFont(footer.timer, 11)
+	Color(footer.timer, DIM)
 	footer.value:SetText(ns.FullValue(ns.Totals and ns.Totals().value or 0))
 	Color(footer.value, TEXT)
 	Refresh(frame)

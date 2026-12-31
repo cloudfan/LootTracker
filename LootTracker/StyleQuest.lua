@@ -124,6 +124,9 @@ local function Build()
 	header.text:SetText("Loot")
 	header.value = header:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 	header.value:SetPoint("LEFT", header.text, "RIGHT", 8, -1)
+	header.timer = header:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+	header.timer:SetPoint("LEFT", header.value, "RIGHT", 8, 0)
+	ns.TimerString("quest", header.timer)
 	ns.DragHandle(frame, header)
 	frame.header = header
 
@@ -194,6 +197,7 @@ end
 local function RenderHeader(frame)
 	ns.StyleFont(frame.header.text, 14)
 	ns.StyleFont(frame.header.value, 11)
+	ns.StyleFont(frame.header.timer, 11)
 	local total = ns.Totals and ns.Totals().value or 0
 	frame.header.value:SetText(total > 0 and ns.FullValue(total) or "")
 	local scope = Setting("scope")

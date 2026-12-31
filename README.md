@@ -28,6 +28,7 @@ Options > AddOns > Loot Tracker, or `/lt`. A row per setting, as the game's own 
 |---|---|---|---|
 | Window | Style | Loot History | Loot History, Quest Tracker, RuneLite or FlareUI (above). Also in the title bar's menu, and `/lt style`. |
 | Window | Show | All Time | All Time, This Session (since login; a reload keeps it going) or This Instance (the current run). Also in the title bar's menu. |
+| Window | Session Timer | On | While the window shows This Session: how long the session has run and its value per hour (1:02:05  57g/h). Pause it from the title bar's menu, the Pause Timer button or `/lt pause`. Not in the RuneLite style. |
 | Window | Lock Window | Off | Stops the window from being moved or resized. Also the lock in its title bar, and `/lt lock` / `/lt unlock`. |
 | Window | Creature Portraits | On | A small 3D model of each creature beside its name. Loot History style only. |
 | Window | Minimize Toward | Top | Where a minimized window keeps its header: at its top or its bottom. Quest Tracker and FlareUI styles only. |
@@ -59,6 +60,7 @@ Options > AddOns > Loot Tracker, or `/lt`. A row per setting, as the game's own 
 | Tracking | Mining in One Row, Herbalism in One Row | Off | Every mining node in one Mining row; every herb in one Herbalism row; loot gathered before included. |
 | Tracking | Fishing Rows | By Zone | By Zone, or By School. |
 | Chat | Condense Loot Messages | Off | One chat line for what you loot at once (You receive loot: [Linen Cloth]x2, [Wolf Meat], 1 Silver 4 Copper.) instead of a line for each item and the gold. Other players' loot is left alone. |
+| Data | New Session, Pause Timer |  | Starts This Session over (its timer too) while everything looted stays in the all-time totals; asks first. Also in the title bar's menu and `/lt new`. Pauses or resumes the session timer. |
 | Data | Export, Export Names |  | The rows the window shows as text to copy; the learned creature and object names. |
 | Data | Reset Loot, Reset Settings |  | Forget everything tracked on this character; every setting back to its default (both ask first). |
 
@@ -68,6 +70,8 @@ Options > AddOns > Loot Tracker, or `/lt`. A row per setting, as the game's own 
 - `/lt show`, `/lt hide`, `/lt toggle`: the tracker.
 - `/lt unlock`, `/lt lock`: let the window be dragged by its title and resized, or not.
 - `/lt style blizzard`, `quest`, `runelite`, `flare`: the window's style.
+- `/lt new`: start a new session (This Session empties; the all-time totals keep everything).
+- `/lt pause`: pause or resume the session timer.
 - `/lt export`: the entries in a copy box.
 - `/lt memory`: how much memory Loot Tracker holds now, and how many times its list was rebuilt since login.
 - `/lt scan`: scan the auction house (it must be open).
