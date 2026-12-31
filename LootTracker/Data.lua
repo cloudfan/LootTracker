@@ -16,7 +16,7 @@ local DEFAULTS = {
 	skinningMerge = false,       -- skinning loot in the creature's own entry
 	pickpocketMerge = false,     -- pickpocketing loot in the creature's own entry
 	mergeMining = false,         -- every mining node in one Mining entry
-	mergeHerbs = false,          -- every herb in one Herbalism Node entry
+	mergeHerbs = false,          -- every herb in one Herbalism entry
 	mergeSkinning = false,       -- every creature's skinning in one Skinning entry (over skinningMerge)
 	trackChests = true,
 	trackLockboxes = true,
@@ -110,7 +110,7 @@ local function Place(record)
 		if trade == "mining" and Setting("mergeMining") then
 			return "node:Mining", "Mining", kind, true
 		elseif trade == "herbalism" and Setting("mergeHerbs") then
-			return "herb:Herbalism", "Herbalism Node", "herb", true
+			return "herb:Herbalism", "Herbalism", "herb", true
 		end
 	elseif kind == "skinning" and Setting("mergeSkinning") then
 		return "skinning:all", "Skinning", kind, true
