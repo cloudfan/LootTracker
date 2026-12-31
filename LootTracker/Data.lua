@@ -25,6 +25,7 @@ local DEFAULTS = {
 	trackNodes = true,
 	trackFishing = true,
 	fishingGrouping = "zone",    -- "zone" (all of a zone's fishing) or "separated" (schools by type)
+	condenseChat = false,        -- the game's loot lines in chat as one line per loot (Chat.lua)
 	-- Value
 	itemValue = "auction",       -- "auction" (the last scan's lowest buyout, else vendor), "vendor" or "none"
 	auctionAutoScan = false,     -- a full scan when the auction house opens (it can stall the game a moment)

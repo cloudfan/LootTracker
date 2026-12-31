@@ -58,6 +58,7 @@ Options > AddOns > Loot Tracker, or `/lt`. A row per setting, as the game's own 
 | Tracking | Skinning in One Row | Off | Every creature's skinning loot in one Skinning row (over Skinning Under the Creature), loot skinned before included. |
 | Tracking | Mining in One Row, Herbalism in One Row | Off | Every mining node in one Mining row; every herb in one Herbalism row; loot gathered before included. |
 | Tracking | Fishing Rows | By Zone | By Zone, or By School. |
+| Chat | Condense Loot Messages | Off | One chat line for what you loot at once (You receive loot: [Linen Cloth]x2, [Wolf Meat], 1 Silver 4 Copper.) instead of a line for each item and the gold. Other players' loot is left alone. |
 | Data | Export, Export Names |  | The rows the window shows as text to copy; the learned creature and object names. |
 | Data | Reset Loot, Reset Settings |  | Forget everything tracked on this character; every setting back to its default (both ask first). |
 

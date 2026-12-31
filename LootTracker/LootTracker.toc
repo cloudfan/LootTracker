@@ -2,7 +2,7 @@
 ## Title: Loot Tracker
 ## Notes: Tracks what you loot and from what: creatures, skinning, pickpocketing, chests, lockboxes, resource nodes and fishing, with gold and item values (vendor or auction). Standalone: needs no other addon; uses SharedMedia fonts and textures when other addons add them.
 ## Author: cloudfan
-## Version: 2.6.2
+## Version: 2.7.0
 ## OptionalDeps: LibSharedMedia-3.0, SharedMedia, Auctionator
 ## SavedVariables: LootTrackerSettings, LootTrackerPrices, LootTrackerNames
 ## SavedVariablesPerCharacter: LootTrackerDB
@@ -17,6 +17,7 @@ Tracking.lua
 Auction.lua
 PriceSources.lua
 Data.lua
+Chat.lua
 Window.lua
 Styles.lua
 StyleQuest.lua

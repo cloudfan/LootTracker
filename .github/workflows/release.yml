@@ -84,6 +84,8 @@ jobs:
 
           Unzip into World of Warcraft\\_forever_\\Interface\\AddOns\\ (Forever; _classic_beta_ for Forever Beta) or World of Warcraft\\_retail_\\Interface\\AddOns\\ (Midnight) so you have AddOns\\LootTracker\\LootTracker.toc, then restart the client. It stays off while CRPGui's or Pillars UI's Loot Tracker module is on.
 
+          2.7.0: Condense Loot Messages (settings, Chat): what you loot at once shows as one chat line, items and gold together, instead of a line for each.
+
           2.6.2: Herbalism in One Row's row is called Herbalism.
 
           2.6.1: Mining in One Row's row is called Mining.

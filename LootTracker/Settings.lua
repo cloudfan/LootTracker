@@ -575,6 +575,9 @@ Dropdown("Fishing Rows", "fishingGrouping", Items({
 	{ value = "separated", label = "By School" },
 }), "One row per zone, or one per kind of fishing school.", Off("trackFishing"))
 
+Header("Chat")
+Checkbox("Condense Loot Messages", "condenseChat", "One chat line for what you loot at once, items and gold together, instead of a line for each. Lines the game hides in some instances still show one by one.")
+
 Header("Data")
 Buttons({
 	{ "Export", function()
